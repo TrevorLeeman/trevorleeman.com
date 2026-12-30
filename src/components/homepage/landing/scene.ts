@@ -33,13 +33,19 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { STAGE_COUNT, TEXTURE_WIDTH, buildStages } from './shapes';
+import { blockCount } from './loadStages';
+import type { Stages } from './loadStages';
+import { STAGE_COUNT, TEXTURE_WIDTH } from './shapes';
 import { BLOCK_PARS, FINISH, FLOOR_PARS } from './shaders';
 
 type Uniforms = Record<string, IUniform>;
 
 type SceneOptions = {
   container: HTMLElement;
+  /** Where every block goes in every sculpture. */
+  stages: Stages;
+  /** A phone or tablet, which gets fewer blocks and smaller shadows. */
+  compact: boolean;
   /** Where the visitor is in the story: 0 is the landing, 1 the first chapter, and so on. */
   getPosition: () => number;
   /** Cuts between sculptures instead of rebuilding them. */
@@ -168,9 +174,8 @@ const readToken = (name: string) => {
   return new Color().setRGB(r / 255, g / 255, b / 255, 'srgb');
 };
 
-export const createScene = ({ container, getPosition, still, onReady, onLost }: SceneOptions) => {
-  const compact = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
-  const count = compact ? 3000 : 6200;
+export const createScene = ({ container, stages, compact, getPosition, still, onReady, onLost }: SceneOptions) => {
+  const count = blockCount(compact);
   const sideBySide = window.matchMedia(SIDE_BY_SIDE);
 
   const canvas = document.createElement('canvas');
@@ -187,7 +192,6 @@ export const createScene = ({ container, getPosition, still, onReady, onLost }: 
   scene.fog = fog;
   const camera = new PerspectiveCamera(FOV, 1, 0.5, 120);
 
-  const stages = buildStages(count);
   const targets = dataTexture(stages.targets, stages.rows);
   const traits = dataTexture(stages.traits, stages.rows);
   const palette = Array.from({ length: 7 }, () => new Color());

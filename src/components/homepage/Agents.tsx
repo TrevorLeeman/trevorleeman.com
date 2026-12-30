@@ -61,14 +61,17 @@ const Agents = () => (
 
     <ol className="mt-12 list-none divide-y divide-line border-y border-line">
       {steps.map((step, index) => (
-        <Reveal key={step.title} delay={index * 0.05}>
-          <li className="grid gap-x-10 gap-y-3 py-8 md:grid-cols-[9.5rem_1fr_1fr]">
-            <h3 className="font-display text-lg font-semibold leading-snug text-ink">{step.title}</h3>
-            <p className="max-w-[52ch] text-sm leading-relaxed [text-wrap:balance]">{step.approach}</p>
-            <p className="max-w-[52ch] border-l border-signal/60 pl-4 text-sm leading-relaxed text-ink [text-wrap:balance]">
-              {step.practice}
-            </p>
-          </li>
+        <Reveal
+          key={step.title}
+          as="li"
+          delay={index * 0.05}
+          className="grid gap-x-10 gap-y-3 py-8 md:grid-cols-[9.5rem_1fr_1fr]"
+        >
+          <h3 className="font-display text-lg font-semibold leading-snug text-ink">{step.title}</h3>
+          <p className="max-w-[52ch] text-sm leading-relaxed [text-wrap:balance]">{step.approach}</p>
+          <p className="max-w-[52ch] border-l border-signal/60 pl-4 text-sm leading-relaxed text-ink [text-wrap:balance]">
+            {step.practice}
+          </p>
         </Reveal>
       ))}
     </ol>

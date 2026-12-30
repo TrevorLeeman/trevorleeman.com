@@ -8,6 +8,30 @@ const details = [
   { label: 'Off hours', value: 'Homelab, self-hosting, optimizing' },
 ];
 
+/** Short, direct answers to what people (and the assistants they ask) want to know. */
+const answers = [
+  {
+    question: 'What does Trevor Leeman do?',
+    answer:
+      'I’m a Senior Software Engineer and Team Lead at M3 USA, based in Seattle. I lead the engineers who build MDLinx, a news site for physicians, and I still build alongside them.',
+  },
+  {
+    question: 'What has Trevor built?',
+    answer:
+      'Medical Matchup, a daily medical puzzle game, and Flashpoint, an overlay for quizzes and articles. I also built the automated QA suite and A/B testing setup for MDLinx.',
+  },
+  {
+    question: 'How does Trevor work with AI agents?',
+    answer:
+      'I give agents a clear goal, build in guardrails, and ask for proof. One example is Medical Matchup, where an AI agent drafts each puzzle and an editor approves it.',
+  },
+  {
+    question: 'What technologies does Trevor use?',
+    answer:
+      'Mostly TypeScript, React, Next.js, Node.js, and GraphQL, along with Django, PostgreSQL, AWS, and Google Cloud. For AI work, I use Claude Code.',
+  },
+];
+
 const About = () => (
   <Section id="about" label="About">
     <div className="grid gap-10 lg:grid-cols-[1.35fr_1fr] lg:gap-16">
@@ -37,6 +61,18 @@ const About = () => (
         </dl>
       </Reveal>
     </div>
+
+    <Reveal className="mt-16">
+      <h3 className="font-mono text-xs uppercase tracking-label text-muted">Quick answers</h3>
+      <div className="mt-6 grid gap-x-16 gap-y-8 md:grid-cols-2">
+        {answers.map(item => (
+          <div key={item.question}>
+            <h4 className="font-display text-lg font-semibold leading-snug text-ink">{item.question}</h4>
+            <p className="mt-2.5 max-w-[60ch] text-sm leading-relaxed [text-wrap:balance]">{item.answer}</p>
+          </div>
+        ))}
+      </div>
+    </Reveal>
   </Section>
 );
 

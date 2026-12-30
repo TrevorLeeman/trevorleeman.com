@@ -7,7 +7,7 @@ const JOB_TITLE = 'Senior Software Engineer, Team Lead';
 
 const DEFAULT_TITLE = 'Trevor Leeman | Senior Software Engineer at M3 USA';
 const DEFAULT_DESCRIPTION =
-  'Senior Software Engineer and Team Lead at M3 USA, based in Seattle. I build the products physicians use on MDLinx: games, sponsored campaigns, experiments, and ads.';
+  'Senior Software Engineer and Team Lead at M3 USA, based in Seattle. I design and build products for physicians on MDLinx and lead AI agents that do dependable work.';
 const DEFAULT_IMAGE_URL = `${SITE_URL}/og-image.png`;
 const DEFAULT_IMAGE_ALT =
   'Dark card with a small green EKG pulse line. The text reads: Trevor Leeman. I build products for physicians, end to end. Senior Software Engineer, Team Lead at M3 USA.';
@@ -59,6 +59,9 @@ const personJsonLd: JsonLd = {
     'Contentful',
     'Google Ad Manager',
     'A/B testing',
+    'Playwright',
+    'Snowflake',
+    'Technical leadership',
     'Google Cloud Platform',
     'AWS',
     'Terraform',
@@ -69,6 +72,8 @@ const personJsonLd: JsonLd = {
     'UX design',
     'AI-native development workflows',
     'Agentic coding tools',
+    'AI agents',
+    'Product design',
   ],
   worksFor: { '@type': 'Organization', name: 'M3 USA', url: M3_USA_URL },
   alumniOf: [

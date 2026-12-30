@@ -1,10 +1,17 @@
+import type { RefObject } from 'react';
 import { chapters } from './story';
+
+type TimelineProps = {
+  active: number;
+  /** The bar that fills with the scroll. useStory moves it directly, without a render. */
+  progressRef: RefObject<HTMLSpanElement>;
+};
 
 /**
  * The foot of the story: a scroll cue on the landing, then the years, each a
  * link to its chapter, with a way out for anyone who would rather skip ahead.
  */
-const Timeline = ({ active }: { active: number }) => {
+const Timeline = ({ active, progressRef }: TimelineProps) => {
   const started = active > 0;
   const fade = 'col-start-1 row-start-1 transition-[opacity,visibility] duration-500 motion-reduce:transition-none';
 
@@ -37,9 +44,10 @@ const Timeline = ({ active }: { active: number }) => {
           </div>
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-line" />
           <span
+            ref={progressRef}
             aria-hidden="true"
-            className="absolute inset-x-0 top-0 h-px origin-left bg-gradient-to-r from-accent to-signal"
-            style={{ transform: 'scaleX(var(--story, 0))' }}
+            className="absolute inset-x-0 top-0 h-px origin-left will-change-transform bg-gradient-to-r from-accent to-signal"
+            style={{ transform: 'scaleX(0)' }}
           />
           <ol className="flex list-none justify-between">
             {chapters.map((chapter, index) => {

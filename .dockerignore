@@ -2,5 +2,7 @@
 .next
 out
 node_modules
+.github
+mise.toml
 *.tsbuildinfo
 Dockerfile

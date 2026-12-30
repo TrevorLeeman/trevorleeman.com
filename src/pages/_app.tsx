@@ -4,6 +4,7 @@ import type { AppProps } from 'next/app';
 import { Inter, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
 import '../styles/globals.css';
 import { ThemeProvider } from 'next-themes';
+import { useVisitCounts } from '../lib/visits';
 
 const sans = Inter({
   subsets: ['latin'],
@@ -34,6 +35,7 @@ type AppPropsWithLayout = AppProps & {
 const NextApp = ({ Component, pageProps }: AppPropsWithLayout) => {
   // Use the layout defined at the page level, if available
   const getLayout = Component.getLayout ?? (page => page);
+  useVisitCounts();
 
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" disableTransitionOnChange>

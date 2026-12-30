@@ -1,10 +1,13 @@
-/** @type {import('next').NextConfig} */
-const nextConfig = {
-  // Every page is static, so the build is plain files in out/ (see Dockerfile).
-  output: 'export',
+const { PHASE_DEVELOPMENT_SERVER } = require('next/constants');
+
+/** @type {(phase: string) => import('next').NextConfig} */
+module.exports = phase => ({
   images: { unoptimized: true },
   swcMinify: true,
   reactStrictMode: true,
-};
-
-module.exports = nextConfig;
+  ...(phase === PHASE_DEVELOPMENT_SERVER
+    ? // The server behind /api: `mise run inbox` in the leemansoftware.com repo.
+      { rewrites: async () => [{ source: '/api/:path*', destination: 'http://localhost:4500/api/:path*' }] }
+    : // Every page is static, so the build is plain files in out/ (see Dockerfile).
+      { output: 'export' }),
+});

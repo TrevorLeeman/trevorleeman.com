@@ -3,6 +3,7 @@ import Section from '../ui/Section';
 import Eyebrow from '../ui/Eyebrow';
 import Reveal from '../ui/Reveal';
 import ButtonLink from '../ui/ButtonLink';
+import ContactForm from './ContactForm';
 import { GITHUB_URL, LINKEDIN_URL } from '../../lib/links';
 
 const Contact = () => (
@@ -15,8 +16,9 @@ const Contact = () => (
       >
         Curious how something here was built, or working on a similar problem? I’m always up for a conversation.
       </h2>
+      <ContactForm />
       <div className="mt-10 flex flex-wrap gap-3">
-        <ButtonLink href={LINKEDIN_URL}>
+        <ButtonLink href={LINKEDIN_URL} variant="secondary">
           Connect on LinkedIn
           <ArrowUpRight size={14} weight="bold" aria-hidden="true" />
         </ButtonLink>

@@ -1,0 +1,6 @@
+.git
+.next
+out
+node_modules
+*.tsbuildinfo
+Dockerfile

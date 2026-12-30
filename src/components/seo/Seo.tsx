@@ -5,16 +5,19 @@ const SITE_NAME = 'Trevor Leeman';
 const PERSON_NAME = 'Trevor Leeman';
 const JOB_TITLE = 'Senior Software Engineer, Team Lead';
 
-const DEFAULT_TITLE = 'Trevor Leeman | Senior Software Engineer at M3 USA';
+const DEFAULT_TITLE = 'Trevor Leeman | Senior Software Engineer & Team Lead';
 const DEFAULT_DESCRIPTION =
-  'Senior Software Engineer and Team Lead at M3 USA, based in Seattle. I design and build products for physicians on MDLinx and lead AI agents that do dependable work.';
+  'Trevor Leeman is a senior software engineer and team lead in Seattle. I design and build MDLinx products for physicians and direct AI agents that ship.';
 const DEFAULT_IMAGE_URL = `${SITE_URL}/og-image.png`;
 const DEFAULT_IMAGE_ALT =
-  'Dark card with a small green EKG pulse line. The text reads: Trevor Leeman. I build products for physicians, end to end. Senior Software Engineer, Team Lead at M3 USA.';
+  'A heart built from small indigo and green blocks beside the text: Trevor Leeman. I build products for physicians, end to end. Senior Software Engineer, Team Lead.';
+/** When the page's content last changed. Keep public/sitemap.xml on the same date. */
+const LAST_UPDATED = '2026-12-30';
 
 const PERSON_ID = `${SITE_URL}/#person`;
 const WEBSITE_ID = `${SITE_URL}/#website`;
 const WEBPAGE_ID = `${SITE_URL}/#webpage`;
+const EMPLOYER_ID = `${SITE_URL}/#m3-usa`;
 
 type JsonLd = Record<string, unknown>;
 
@@ -37,6 +40,8 @@ const personJsonLd: JsonLd = {
   '@type': 'Person',
   '@id': PERSON_ID,
   name: PERSON_NAME,
+  givenName: 'Trevor',
+  familyName: 'Leeman',
   jobTitle: JOB_TITLE,
   url: SITE_URL,
   description:
@@ -75,12 +80,12 @@ const personJsonLd: JsonLd = {
     'AI agents',
     'Product design',
   ],
-  worksFor: { '@type': 'Organization', name: 'M3 USA', url: M3_USA_URL },
+  worksFor: { '@type': 'Organization', '@id': EMPLOYER_ID, name: 'M3 USA', url: M3_USA_URL },
   alumniOf: [
     { '@type': 'CollegeOrUniversity', name: 'Central Washington University' },
     { '@type': 'CollegeOrUniversity', name: 'Everett Community College' },
   ],
-  subjectOf: { '@id': WEBSITE_ID },
+  mainEntityOfPage: { '@id': WEBPAGE_ID },
 };
 
 const webSiteJsonLd: JsonLd = {
@@ -95,19 +100,38 @@ const webSiteJsonLd: JsonLd = {
 };
 
 const webPageJsonLd: JsonLd = {
-  '@type': 'WebPage',
+  '@type': 'ProfilePage',
   '@id': WEBPAGE_ID,
   url: SITE_URL,
   name: DEFAULT_TITLE,
   description: DEFAULT_DESCRIPTION,
   inLanguage: 'en-US',
   isPartOf: { '@id': WEBSITE_ID },
-  about: { '@id': PERSON_ID },
+  mainEntity: { '@id': PERSON_ID },
+  primaryImageOfPage: { '@type': 'ImageObject', url: DEFAULT_IMAGE_URL, width: 1200, height: 630 },
+  dateModified: LAST_UPDATED,
 };
+
+const projectsJsonLd: JsonLd[] = [
+  {
+    '@type': 'CreativeWork',
+    name: 'Medical Matchup',
+    description: 'A daily medical puzzle game for physicians on MDLinx.',
+    creator: { '@id': PERSON_ID },
+    publisher: { '@id': EMPLOYER_ID },
+  },
+  {
+    '@type': 'CreativeWork',
+    name: 'Flashpoint',
+    description: 'An overlay on MDLinx that brings quizzes, articles, and contributor bios together in one place.',
+    creator: { '@id': PERSON_ID },
+    publisher: { '@id': EMPLOYER_ID },
+  },
+];
 
 const structuredData: JsonLd = {
   '@context': 'https://schema.org',
-  '@graph': [personJsonLd, webSiteJsonLd, webPageJsonLd],
+  '@graph': [webPageJsonLd, personJsonLd, webSiteJsonLd, ...projectsJsonLd],
 };
 
 const Seo = ({

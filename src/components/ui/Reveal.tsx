@@ -4,6 +4,8 @@ import type { PropsWithChildren } from 'react';
 type RevealProps = PropsWithChildren<{
   className?: string;
   delay?: number;
+  /** Use `li` inside a list, so the list's direct children stay list items. */
+  as?: 'div' | 'li';
 }>;
 
 type RevealState = 'visible' | 'hidden' | 'revealed';
@@ -13,8 +15,8 @@ type RevealState = 'visible' | 'hidden' | 'revealed';
  * works without JS and paints before hydration); after mount, elements still
  * below the viewport are hidden and fade-lift in the first time they enter it.
  */
-const Reveal = ({ className = '', delay = 0, children }: RevealProps) => {
-  const ref = useRef<HTMLDivElement>(null);
+const Reveal = ({ className = '', delay = 0, as = 'div', children }: RevealProps) => {
+  const ref = useRef<HTMLDivElement & HTMLLIElement>(null);
   const [state, setState] = useState<RevealState>('visible');
 
   useEffect(() => {
@@ -45,10 +47,16 @@ const Reveal = ({ className = '', delay = 0, children }: RevealProps) => {
       ? 'translate-y-0 opacity-100 transition-[opacity,transform] duration-[550ms] ease-signal'
       : '';
 
+  const Tag = as;
+
   return (
-    <div ref={ref} className={`${stateClasses} ${className}`} style={delay ? { transitionDelay: `${delay}s` } : undefined}>
+    <Tag
+      ref={ref}
+      className={`${stateClasses} ${className}`}
+      style={delay ? { transitionDelay: `${delay}s` } : undefined}
+    >
       {children}
-    </div>
+    </Tag>
   );
 };
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
+import { blockCount, loadStages, whenSettled } from './loadStages';
 
 type StageProps = {
   position: MutableRefObject<number>;
@@ -8,8 +9,8 @@ type StageProps = {
 };
 
 /**
- * Holds the canvas. The 3D code is its own chunk, fetched after the page is
- * interactive, so the copy paints first and the scene fades in behind it.
+ * Holds the canvas. The 3D code is its own chunk, fetched once the page has
+ * settled, so the copy paints first and the scene fades in behind it.
  */
 const Stage = ({ position, onUnavailable }: StageProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -22,23 +23,29 @@ const Stage = ({ position, onUnavailable }: StageProps) => {
     let cancelled = false;
     let dispose: (() => void) | undefined;
 
-    import('./scene')
-      .then(({ createScene }) => {
-        if (cancelled) return;
-        dispose = createScene({
-          container,
-          getPosition: () => position.current,
-          still: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-          onReady: () => setReady(true),
-          onLost: () => unavailable.current(),
+    const compact = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+    const cancelStart = whenSettled(() => {
+      Promise.all([import('./scene'), loadStages(blockCount(compact))])
+        .then(([{ createScene }, stages]) => {
+          if (cancelled) return;
+          dispose = createScene({
+            container,
+            stages,
+            compact,
+            getPosition: () => position.current,
+            still: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+            onReady: () => setReady(true),
+            onLost: () => unavailable.current(),
+          });
+        })
+        .catch(() => {
+          if (!cancelled) unavailable.current();
         });
-      })
-      .catch(() => {
-        if (!cancelled) unavailable.current();
-      });
+    });
 
     return () => {
       cancelled = true;
+      cancelStart();
       dispose?.();
     };
   }, [position]);

@@ -3,8 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3333 & open -a 'Google Chrome' 'http://localhost:3333'",
-    "kill": "npx kill-port 3333",
+    "dev": "next dev -p 3333",
     "build": "next build",
     "lint": "next lint"
   },

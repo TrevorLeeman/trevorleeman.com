@@ -1,5 +1,4 @@
-# Serves the built site behind Coolify's Traefik, which holds the certificate and sends
-# the bare domain to www (README, Deploy).
+# Serves the built site behind Coolify's Traefik, which holds the certificates (README, Deploy).
 {
 	admin off
 	persist_config off
@@ -7,7 +6,15 @@
 }
 
 :8080 {
+	# Every other name for the site goes to the one search engines know.
+	@elsewhere host trevorleeman.com tlemur.com www.tlemur.com
+	redir @elsewhere https://www.trevorleeman.com{uri} 308
+
 	root * /srv
+
+	# Visits go to the inbox, a small server shared with leemansoftware.com
+	# (inbox/ in that repo), on the server's private network.
+	reverse_proxy /api/* inbox:8080
 
 	header {
 		Strict-Transport-Security "max-age=63072000"

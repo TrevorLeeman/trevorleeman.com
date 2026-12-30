@@ -1,0 +1,11 @@
+[tools]
+node = "24"
+pnpm = "12"
+
+[tasks.dev]
+description = "Local dev server at http://localhost:3333"
+run = "pnpm next dev -p 3333"
+
+[tasks.check]
+description = "Lint, type-check and build into out/, as a deploy does"
+run = "pnpm build"

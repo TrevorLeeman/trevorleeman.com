@@ -15,19 +15,26 @@ const STEP = 78;
 
 /**
  * One panel of copy. On stage, every panel shares the same spot and only the
- * current one is up, so words fade in place instead of riding past. `flat` is
- * the layout without a scene, where the panels simply stack.
+ * current one is up, so words fade in place instead of riding past. The old copy
+ * clears quickly and the new copy is readable almost at once, then settles, so a
+ * brisk scroll never outruns it. `near` keeps the panels that could be next on
+ * their own layers, ready to fade without a repaint. `flat` is the layout
+ * without a scene, where the panels simply stack.
  */
-const Copy = ({ up, flat, id, children }: { up: boolean; flat: boolean; id?: string; children: ReactNode }) => (
+type CopyProps = { up: boolean; near: boolean; flat: boolean; id?: string; children: ReactNode };
+
+const Copy = ({ up, near, flat, id, children }: CopyProps) => (
   <div
     id={id}
     className={
       flat
         ? 'container-page py-12'
         : `container-page col-start-1 row-start-1 flex flex-col justify-end transition-[opacity,transform] ease-signal motion-reduce:transition-none wide:justify-center ${
+            near ? 'will-change-[opacity,transform]' : ''
+          } ${
             up
-              ? 'translate-y-0 opacity-100 delay-100 duration-700'
-              : 'translate-y-2 opacity-0 duration-300 motion-reduce:translate-y-0'
+              ? 'translate-y-0 opacity-100 delay-75 duration-500'
+              : 'translate-y-2 opacity-0 duration-150 motion-reduce:translate-y-0'
           }`
     }
   >
@@ -44,7 +51,7 @@ const Copy = ({ up, flat, id, children }: { up: boolean; flat: boolean; id?: str
 const Hero = () => {
   const [flat, setFlat] = useState(false);
   const goFlat = useCallback(() => setFlat(true), []);
-  const { sectionRef, position, active, shown } = useStory(flat);
+  const { sectionRef, progressRef, position, active, shown } = useStory(flat);
 
   return (
     <section id="top" ref={sectionRef} aria-labelledby="hero-title" className="relative">
@@ -63,7 +70,7 @@ const Hero = () => {
 
         <div className={flat ? '' : 'pointer-events-none relative flex h-[calc(100svh-4rem)] flex-col'}>
           <div className={flat ? '' : 'grid min-h-0 flex-1 pt-6'}>
-            <Copy up={shown === 0} flat={flat}>
+            <Copy up={shown === 0} near={active <= 1} flat={flat}>
               <div className="rise-eyebrow">
                 <Eyebrow>
                   <span className="hidden xs:inline">Seattle, WA · </span>Senior Software Engineer
@@ -108,7 +115,13 @@ const Hero = () => {
             </Copy>
 
             {chapters.map((chapter, index) => (
-              <Copy key={chapter.id} id={flat ? chapter.id : undefined} up={shown === index + 1} flat={flat}>
+              <Copy
+                key={chapter.id}
+                id={flat ? chapter.id : undefined}
+                up={shown === index + 1}
+                near={Math.abs(active - index - 1) <= 1}
+                flat={flat}
+              >
                 <div className="max-w-[34rem] pb-9 wide:pb-0 2xl:max-w-[40rem]">
                   <Eyebrow>
                     {chapter.year} · {chapter.place}
@@ -135,7 +148,7 @@ const Hero = () => {
             ))}
           </div>
 
-          {!flat && <Timeline active={active} />}
+          {!flat && <Timeline active={active} progressRef={progressRef} />}
         </div>
       </div>
 

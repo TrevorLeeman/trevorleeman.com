@@ -8,7 +8,7 @@ const SocialLink = ({ href, label, children }: { href: string; label: string; ch
     aria-label={`${label} (opens in a new tab)`}
     target="_blank"
     rel="noreferrer"
-    className="flex h-11 w-11 items-center justify-center rounded-lg border border-line text-muted transition duration-200 ease-signal hover:border-accent hover:text-ink motion-safe:hover:-translate-y-0.5"
+    className="flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-canvas/80 text-muted transition duration-200 ease-signal hover:border-accent hover:text-ink motion-safe:hover:-translate-y-0.5"
   >
     {children}
   </a>

@@ -104,6 +104,19 @@
     mask-image: radial-gradient(ellipse 95% 70% at 28% 0%, #000 32%, transparent 100%);
   }
 
+  /* Keeps the landing copy readable over the 3D scene: the page color rises
+     from below on phones, where the copy sits under the sculpture, and comes in
+     from the left everywhere else. */
+  .story-scrim {
+    background: linear-gradient(to top, rgb(var(--color-canvas)) 22%, rgb(var(--color-canvas) / 0.82) 42%, transparent 62%);
+  }
+
+  @media (min-width: 640px) and (min-aspect-ratio: 1/1) {
+    .story-scrim {
+      background: linear-gradient(to right, rgb(var(--color-canvas) / 0.9), rgb(var(--color-canvas) / 0.6) 32%, transparent 58%);
+    }
+  }
+
   /* Hero copy: one ramp, five tiers. Steps are 0.07/0.13/0.10/0.10 and
      durations shrink as they go, an accelerando rather than a metronome. The
      last tier lands at 0.96s and NOTHING new starts until 1.06s. That 100ms
@@ -128,15 +141,20 @@
     animation: rise-sm 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.46s both;
   }
 
-  /* Pulse chart: the hero's hand-built EKG scene. Every element carries an
+  /* Pulse chart: the hand-built EKG milestones chart in the Experience section. Every element carries an
      sc-* class plus an inline animation-delay, so the intro sequences itself
-     with zero JS. Reduced motion shows the finished frame instead. */
+     with zero JS. Milestones.tsx holds it with sc-wait until it is on screen.
+     Reduced motion shows the finished frame instead. */
+  .sc-wait * {
+    animation-play-state: paused !important;
+  }
+
   .sc-fade {
     opacity: 0;
     animation: sc-fade 0.8s ease-out forwards;
   }
 
-  /* The hero's ambient bar is 3.0s and its downbeat is 3.2s. sc-live, sc-ring,
+  /* The chart's ambient bar is 3.0s and its downbeat is 3.2s. sc-live, sc-ring,
      sc-heartbeat and sc-scroll all resolve against it; changing one delay in
      isolation silently desyncs the set with no visible error. */
   .sc-live {
@@ -327,16 +345,18 @@
   }
 }
 
+/* Both ends are lengths: Chrome will not interpolate a bare number to a calc(),
+   and the head would jump to the end halfway through. */
 @keyframes sc-draw-head {
   from {
-    stroke-dashoffset: var(--sc-head, 0.03);
+    stroke-dashoffset: calc(var(--sc-head, 0.03) * 1px);
     opacity: 1;
   }
   88% {
     opacity: 1;
   }
   to {
-    stroke-dashoffset: calc(var(--sc-head, 0.03) - 1);
+    stroke-dashoffset: calc((var(--sc-head, 0.03) - 1) * 1px);
     opacity: 0;
   }
 }

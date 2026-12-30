@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 
 /**
- * Decorative pulse scene for the hero, hand-built in SVG: one EKG-style trace
+ * Decorative milestones chart, hand-built in SVG: one EKG-style trace
  * drawn left to right, where every beat is a shipped initiative and the
  * amplitude grows over time. All ambient motion lives in the sc-* classes in
  * globals.css; the geometry is fixed constants and pure arithmetic, so server
@@ -293,7 +293,7 @@ const buildScene = (config: VariantConfig, viewH: number, pxScale: number) => {
   };
 };
 
-/* Thirteen beats across four years on desktop; the phone cut keeps seven.
+/* Thirteen beats across five years on desktop; the phone cut keeps seven.
    Beats are evenly spaced rather than dated: real dates would stack the 2025
    launches on top of each other and leave dead flats between the rest. */
 const CONFIGS: Record<'desktop' | 'compact', VariantConfig> = {
@@ -305,9 +305,9 @@ const CONFIGS: Record<'desktop' | 'compact', VariantConfig> = {
     maxViewH: 780,
     beats: [
       { label: 'Joined', chip: 'Joined M3 USA · 2022', amp: 0.22, priority: 1 },
-      { label: 'Homepage', chip: 'Homepage rebuilt in two weeks · 2022', amp: 0.3, priority: 5 },
+      { label: 'Digital Rounds', chip: 'Digital Rounds · 2022', amp: 0.3, priority: 9 },
       { label: 'SmartestDoc v2', chip: 'SmartestDoc v2 · 2023', amp: 0.36, priority: 7 },
-      { label: 'Digital Rounds', chip: 'Digital Rounds · 2023', amp: 0.42, priority: 9 },
+      { label: 'Homepage', chip: 'Homepage rebuilt in two weeks · 2023', amp: 0.42, priority: 5 },
       { label: 'Upgrades', chip: 'Monorepo upgrades · 2023', amp: 0.46, priority: 12 },
       { label: 'Promoted', chip: 'Promoted to Senior · 2024', amp: 0.52, priority: 8 },
       { label: 'First A/B test', chip: 'First A/B test · 2024', amp: 0.56, priority: 4 },
@@ -337,7 +337,7 @@ const CONFIGS: Record<'desktop' | 'compact', VariantConfig> = {
     maxViewH: 860,
     beats: [
       { label: 'Joined', chip: 'Joined M3 USA · 2022', amp: 0.26, priority: 1 },
-      { label: 'Homepage', chip: 'Homepage rebuilt in two weeks · 2022', amp: 0.36, priority: 6 },
+      { label: 'Digital Rounds', chip: 'Digital Rounds · 2022', amp: 0.36, priority: 6 },
       { label: 'SmartestDoc v2', chip: 'SmartestDoc v2 · 2023', amp: 0.44, priority: 3 },
       { label: 'First A/B test', chip: 'First A/B test · 2024', amp: 0.54, priority: 5 },
       { label: 'Flashpoint', chip: 'Flashpoint · 2025', amp: 0.66, priority: 2 },

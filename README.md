@@ -17,6 +17,6 @@ mise run check     # lint, type-check and build, as a deploy does
 
 trevorleeman.com, tlemur.com and www.tlemur.com redirect here, in the `Caddyfile`.
 
-## Visits
+## Contact form and visits
 
-`/api/*` goes to the inbox, a small server shared with leemansoftware.com ([its code and docs](https://github.com/TrevorLeeman/leemansoftware.com#messages-and-visits)), which passes visits to my own Umami, without cookies.
+`/api/*` goes to the inbox, a small server shared with leemansoftware.com ([its code and docs](https://github.com/TrevorLeeman/leemansoftware.com#messages-and-visits)). It saves each message and emails it to me, and passes visits to my own Umami, without cookies. To try the form locally, run `mise run inbox` in that repo beside `mise run dev` here.

@@ -12,7 +12,7 @@
 
 	root * /srv
 
-	# Visits go to the inbox, a small server shared with leemansoftware.com
+	# The contact form and visits go to the inbox, a small server shared with leemansoftware.com
 	# (inbox/ in that repo), on the server's private network.
 	reverse_proxy /api/* inbox:8080
 

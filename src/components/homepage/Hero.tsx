@@ -1,109 +1,162 @@
-import Link from 'next/link';
+import { useCallback, useState } from 'react';
+import type { ReactNode } from 'react';
 import { ArrowDown, ArrowUpRight } from 'phosphor-react';
 import Eyebrow from '../ui/Eyebrow';
 import ButtonLink from '../ui/ButtonLink';
-import PulseChart from './PulseChart';
 import Socials from './Socials';
+import Stage from './landing/Stage';
+import Timeline from './landing/Timeline';
+import { chapters } from './landing/story';
+import { useStory } from './landing/useStory';
 import { LINKEDIN_URL } from '../../lib/links';
 
+/** Scroll distance from one chapter to the next, in svh. */
+const STEP = 78;
+
 /**
- * The copy enters on five named tiers (rise-* in globals.css) that ramp from
- * 0.06s to 0.46s, rest for 100ms, and hand off to the pulse scene's own build.
- * The scene is lit by three fixed sources: a key light on the type, a rim light
- * where the trace lands, and a floor that dissolves the fold into the canvas.
+ * One panel of copy. On stage, every panel shares the same spot and only the
+ * current one is up, so words fade in place instead of riding past. `flat` is
+ * the layout without a scene, where the panels simply stack.
  */
-const Hero = () => (
-  <section id="top" aria-labelledby="hero-title" className="relative overflow-hidden">
-    <div aria-hidden="true" className="chart-grid pointer-events-none absolute inset-0" />
-    {/* Key light on the type. */}
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute -left-40 -top-56 h-[42rem] w-[52rem] rounded-full bg-accent/[0.09] blur-3xl dark:bg-accent/[0.14]"
-    />
-    {/* Rim light where the trace lands, so the scene reads as emitting it. */}
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute right-[4%] top-[42%] hidden h-[26rem] w-[34rem] rounded-full bg-signal/[0.07] blur-3xl dark:bg-signal/[0.13] sm:block"
-    />
-    {/* Floor: the background dissolves into the canvas instead of being cut by the fold. */}
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-canvas via-canvas/70 to-transparent"
-    />
-
-    <div className="container-page relative flex min-h-[calc(100svh-4rem)] flex-col pt-8 sm:pt-10 2xl:pt-14">
-      <div className="rise-eyebrow">
-        <Eyebrow>
-          <span className="hidden xs:inline">Seattle, WA · </span>Senior Software Engineer
-          <span className="hidden sm:inline">, Team Lead</span>
-        </Eyebrow>
-      </div>
-
-      <h1
-        id="hero-title"
-        className="rise-name mt-4 font-display text-4xl font-bold tracking-tight text-ink sm:mt-5 sm:text-6xl lg:text-7xl 2xl:text-8xl"
-      >
-        Trevor Leeman
-      </h1>
-
-      <p className="rise-line mt-4 max-w-4xl font-display text-xl font-medium leading-snug text-ink [text-wrap:balance] sm:mt-5 sm:text-3xl 2xl:mt-6 2xl:text-4xl">
-        I build products for physicians, end to end.
-      </p>
-
-      <p className="rise-body mt-3 max-w-[58ch] text-base leading-relaxed [text-wrap:balance] sm:mt-4 sm:text-lg 2xl:mt-5 2xl:text-xl">
-        At M3 USA I take MDLinx products from spec to production: a medical puzzle game, sponsored campaigns,
-        experiments, and the ad platform.
-      </p>
-
-      <div className="rise-frame mt-5 flex flex-wrap items-center gap-3 sm:mt-6">
-        <ButtonLink href="/#work">
-          See the work
-          <ArrowDown size={14} weight="bold" aria-hidden="true" />
-        </ButtonLink>
-        <ButtonLink href={LINKEDIN_URL} variant="secondary" className="hidden sm:inline-flex">
-          Connect on LinkedIn
-          <ArrowUpRight size={14} weight="bold" aria-hidden="true" />
-        </ButtonLink>
-        <div className="ml-1">
-          <Socials />
-        </div>
-      </div>
-
-      <div aria-hidden="true" className="relative mt-4 sm:mt-5">
-        <div className="rise-frame mb-1 flex items-center gap-3 font-mono text-xs text-muted sm:mb-1.5">
-          <span className="flex items-center gap-2">
-            <span className="sc-heartbeat h-1.5 w-1.5 rounded-full bg-signal" />
-            Milestones at M3 USA
-          </span>
-          <span aria-hidden="true" className="h-px flex-1 bg-line/70" />
-        </div>
-        {/* Pinned right under the caption at a set height; the fold's leftover
-            space below belongs to the scroll cue. The svg fills this box
-            absolutely and derives its viewBox from the box aspect. */}
-        <div className="relative h-[clamp(230px,33svh,340px)] sm:h-[clamp(220px,31svh,540px)] 2xl:h-[clamp(300px,calc(100svh-680px),720px)]">
-          <PulseChart variant="desktop" className="absolute inset-0 hidden h-full w-full sm:block" />
-          <PulseChart variant="compact" className="absolute inset-0 h-full w-full sm:hidden" />
-        </div>
-      </div>
-
-      {/* The remaining fold is the cue's room; it centers itself in it, and the
-          bottom padding floors it off the viewport edge on short folds. */}
-      <div className="rise-frame flex min-h-[3.5rem] flex-1 items-center justify-center pb-4">
-        <Link href="/#work" aria-label="Scroll to selected work" className="group flex flex-col items-center gap-1.5">
-          <span className="font-mono text-[0.65rem] uppercase tracking-label text-muted/70 transition-colors group-hover:text-ink">
-            scroll
-          </span>
-          <span
-            aria-hidden="true"
-            className="relative flex h-7 w-4 items-start justify-center transition-[height] duration-300 ease-signal group-hover:h-9"
-          >
-            <span className="h-full w-px bg-gradient-to-b from-line via-line to-transparent" />
-            <span className="sc-scroll-dot absolute top-0 h-1.5 w-1.5 rounded-full bg-signal" />
-          </span>
-        </Link>
-      </div>
-    </div>
-  </section>
+const Copy = ({ up, flat, id, children }: { up: boolean; flat: boolean; id?: string; children: ReactNode }) => (
+  <div
+    id={id}
+    className={
+      flat
+        ? 'container-page py-12'
+        : `container-page col-start-1 row-start-1 flex flex-col justify-end transition-[opacity,transform] ease-signal motion-reduce:transition-none wide:justify-center ${
+            up
+              ? 'translate-y-0 opacity-100 delay-100 duration-700'
+              : 'translate-y-2 opacity-0 duration-300 motion-reduce:translate-y-0'
+          }`
+    }
+  >
+    <div className={`w-fit max-w-full ${up || flat ? 'pointer-events-auto' : ''}`}>{children}</div>
+  </div>
 );
+
+/**
+ * The landing. A 3D scene stays in place while the visitor scrolls through ten
+ * years of work, and one set of blocks is rebuilt into something from each
+ * chapter. The scroll drives the rebuilding directly, and when it stops, so
+ * does everything on screen.
+ */
+const Hero = () => {
+  const [flat, setFlat] = useState(false);
+  const goFlat = useCallback(() => setFlat(true), []);
+  const { sectionRef, position, active, shown } = useStory(flat);
+
+  return (
+    <section id="top" ref={sectionRef} aria-labelledby="hero-title" className="relative">
+      {/* The canvas is sized to the largest viewport, so a phone's collapsing address bar never resizes it. */}
+      <div className={flat ? '' : 'sticky top-16 h-[calc(100lvh-4rem)] overflow-hidden'}>
+        {!flat && (
+          <>
+            <Stage position={position} onUnavailable={goFlat} />
+            <div aria-hidden="true" className="story-scrim pointer-events-none absolute inset-0" />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-canvas via-canvas/80 to-transparent"
+            />
+          </>
+        )}
+
+        <div className={flat ? '' : 'pointer-events-none relative flex h-[calc(100svh-4rem)] flex-col'}>
+          <div className={flat ? '' : 'grid min-h-0 flex-1 pt-6'}>
+            <Copy up={shown === 0} flat={flat}>
+              <div className="rise-eyebrow">
+                <Eyebrow>
+                  <span className="hidden xs:inline">Seattle, WA · </span>Senior Software Engineer
+                  <span className="hidden sm:inline">, Team Lead</span>
+                </Eyebrow>
+              </div>
+
+              <h1
+                id="hero-title"
+                className="rise-name mt-3 font-display text-[clamp(3.25rem,min(10vw,19svh),10.5rem)] font-bold leading-[0.88] tracking-tighter text-ink sm:mt-5"
+              >
+                Trevor
+                <br />
+                Leeman
+              </h1>
+
+              <p className="rise-line mt-4 max-w-[22ch] font-display text-xl font-medium leading-snug text-ink [text-wrap:balance] sm:mt-6 sm:text-3xl 2xl:text-4xl">
+                I build products for physicians, end to end.
+              </p>
+
+              <p className="rise-body mt-3 max-w-[44ch] text-base leading-relaxed [text-wrap:balance] sm:text-lg 2xl:text-xl">
+                Ten years ago I worked an IT help desk. Now I lead the team that builds MDLinx.
+              </p>
+
+              <div
+                className={`rise-frame mt-5 flex flex-wrap items-center gap-3 sm:mt-7 ${
+                  shown === 0 || flat ? '' : 'invisible'
+                }`}
+              >
+                <ButtonLink href="/#work">
+                  See the work
+                  <ArrowDown size={14} weight="bold" aria-hidden="true" />
+                </ButtonLink>
+                <ButtonLink href={LINKEDIN_URL} variant="secondary" className="hidden sm:inline-flex">
+                  Connect on LinkedIn
+                  <ArrowUpRight size={14} weight="bold" aria-hidden="true" />
+                </ButtonLink>
+                <div className="ml-1">
+                  <Socials />
+                </div>
+              </div>
+            </Copy>
+
+            {chapters.map((chapter, index) => (
+              <Copy key={chapter.id} id={flat ? chapter.id : undefined} up={shown === index + 1} flat={flat}>
+                <div className="max-w-[34rem] pb-9 wide:pb-0 2xl:max-w-[40rem]">
+                  <Eyebrow>
+                    {chapter.year} · {chapter.place}
+                  </Eyebrow>
+                  <h2 className="mt-3 font-display text-3xl font-bold leading-[1.05] tracking-tight text-ink [text-wrap:balance] wide:max-w-[9.25em] sm:mt-5 sm:text-5xl xl:text-6xl 2xl:text-7xl">
+                    {chapter.title}
+                  </h2>
+                  <p className="mt-3 max-w-[46ch] text-base leading-relaxed [text-wrap:balance] wide:max-w-[38ch] sm:mt-5 sm:text-lg 2xl:text-xl">
+                    {chapter.body}
+                  </p>
+                  <p className="mt-3 font-mono text-[0.7rem] uppercase leading-relaxed tracking-label text-muted sm:mt-5 [@media(max-width:639px)_and_(max-height:700px)]:hidden">
+                    {chapter.skills.join(' · ')}
+                  </p>
+                  {index === chapters.length - 1 && (
+                    <div className={`mt-5 sm:mt-7 ${shown === index + 1 || flat ? '' : 'invisible'}`}>
+                      <ButtonLink href="/#work">
+                        See the work
+                        <ArrowDown size={14} weight="bold" aria-hidden="true" />
+                      </ButtonLink>
+                    </div>
+                  )}
+                </div>
+              </Copy>
+            ))}
+          </div>
+
+          {!flat && <Timeline active={active} />}
+        </div>
+      </div>
+
+      {/* The scroll track: empty distance, with an anchor where each chapter settles. */}
+      {!flat && (
+        <>
+          <div aria-hidden="true" style={{ height: `${STEP * chapters.length}svh` }} />
+          {chapters.map((chapter, index) => (
+            <div
+              key={chapter.id}
+              id={chapter.id}
+              data-stop
+              aria-hidden="true"
+              className="pointer-events-none absolute left-0 h-px w-px"
+              style={{ top: `${STEP * (index + 1)}svh` }}
+            />
+          ))}
+        </>
+      )}
+    </section>
+  );
+};
 
 export default Hero;

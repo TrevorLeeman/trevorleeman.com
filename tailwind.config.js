@@ -14,6 +14,8 @@ module.exports = {
       '2xs': '400px',
       xs: '475px',
       ...defaultTheme.screens,
+      // The landing puts its copy beside the 3D scene here, and under it otherwise.
+      wide: { raw: '(min-width: 640px) and (min-aspect-ratio: 1/1)' },
     },
     extend: {
       colors: {

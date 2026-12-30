@@ -1,4 +1,4 @@
-import { Flask, Lightning, Megaphone, PuzzlePiece, ShieldCheck } from 'phosphor-react';
+import { Fingerprint, Flask, Lightning, ListChecks, Megaphone, PuzzlePiece, ShieldCheck } from 'phosphor-react';
 import type { Icon } from 'phosphor-react';
 import Section from '../ui/Section';
 import Eyebrow from '../ui/Eyebrow';
@@ -10,8 +10,10 @@ type Initiative = {
   period: string;
   title: string;
   icon: Icon;
+  /** The outcome in one line, for anyone who only skims. */
+  result: string;
   impact: string;
-  stack: string[];
+  stack?: string[];
 };
 
 const initiatives: Initiative[] = [
@@ -19,40 +21,62 @@ const initiatives: Initiative[] = [
     period: '2026',
     title: 'Medical Matchup',
     icon: PuzzlePiece,
+    result: 'Loyal players tripled, and no other MDLinx feature has a higher share.',
     impact:
-      'A Connections-style medical puzzle game, built end to end and in production within a month. Hundreds of players in the first week. Puzzles now come from an AI generation pipeline with editorial review, so the game runs without an engineer, and two new ad units monetize it.',
+      'A daily medical puzzle game I built end to end and had in production within a month. Hundreds of people played it in the first week. I then built the AI pipeline that drafts each new puzzle for editors to review, so the game runs without an engineer, and two new ad units monetize it.',
     stack: ['Next.js', 'TypeScript', 'GraphQL', 'Contentful', 'Segment', 'Google Ad Manager'],
+  },
+  {
+    period: '2026',
+    title: 'Automated QA suite',
+    icon: ListChecks,
+    result: 'It took over the job of an outside testing contract.',
+    impact:
+      'This one started with me. I compared testing frameworks, brought the first automated browser tests to MDLinx, and covered the flows that can’t break, like registration and sign-in. It grew into an automated suite good enough to replace a paid service.',
+    stack: ['Playwright'],
   },
   {
     period: '2026 · ongoing',
     title: 'Security remediation program',
     icon: ShieldCheck,
+    result: 'Open security findings fell by roughly 90%.',
     impact:
-      'Turned vulnerability cleanup into an operating program: swept every repo against a large npm supply-chain attack list, drove scanner adoption, and ran an upgrade loop that cut open findings by roughly 90%. A CLI I built enforces one PR per fix, with generated validation evidence, smoke-test reports, and a risk score on every PR.',
+      'I turned vulnerability cleanup into a routine: swept every repo against a large npm supply-chain attack list, drove scanner adoption, and moved every server, Lambda, and build to a supported Node version. A CLI I built keeps it going with one PR per fix, each with validation evidence, a smoke-test report, and a risk score.',
     stack: ['Node.js', 'npm', 'Docker', 'GitHub Actions', 'Aikido'],
+  },
+  {
+    period: '2026',
+    title: 'Consent management',
+    icon: Fingerprint,
+    result: 'I took the lead on how MDLinx handles reader privacy choices.',
+    impact:
+      'Consent is easy to get almost right. A reader makes one choice, and every page, analytics tool, and ad has to respect it. I took this on myself, built the consent banner, and gave the small details the attention they need.',
   },
   {
     period: '2025',
     title: 'Flashpoint',
     icon: Lightning,
+    result: 'A new content product, taken from concept to production.',
     impact:
-      'MDLinx’s flagship short-form content product. I owned the whole build: four content types, deep linking, video hero banners, preview mode, and the analytics layer across Segment, Hotjar, and Snowflake, through two rounds of UAT with editorial, marketing, data, and client services. Demoed at company Demo Day.',
+      'An overlay that brings quizzes, articles, Digital Rounds, and contributor bios together anywhere on MDLinx. I owned the whole build, including deep linking, video banners, preview mode, and the analytics layer, through two rounds of acceptance testing with editorial, marketing, data, and client services.',
     stack: ['Next.js', 'GraphQL', 'Contentful', 'Segment', 'Hotjar', 'Snowflake'],
   },
   {
     period: '2024 · 2025',
     title: 'SmartestDoc sponsored campaigns',
     icon: Megaphone,
+    result: 'The first campaign met its contracted delivery targets.',
     impact:
-      'Built the sponsored-campaign product end to end: content models, campaign-scoped queries, date-windowed visibility, theming, campaign stats pages, ad configuration, and an Iterable integration into the data platform. The first campaign met its contracted delivery targets.',
+      'I built the sponsored version of MDLinx’s medical quiz end to end: content models, campaign questions, scheduling, theming, stats pages, ad configuration, and an email integration that reaches into the data platform.',
     stack: ['Next.js', 'GraphQL', 'Contentful', 'Iterable', 'AWS Lambda', 'Google Ad Manager'],
   },
   {
     period: '2024 · ongoing',
     title: 'Experimentation platform',
     icon: Flask,
+    result: 'From no A/B testing to a product team that launches its own tests.',
     impact:
-      'Took MDLinx from no A/B testing to product-run experimentation. Evaluated GrowthBook against a static-generation architecture in a written trade-off analysis, built the reusable integration, shipped the site’s first experiment, then added deploy hooks and conversion metrics until product could launch tests without engineering.',
+      'I evaluated GrowthBook in a written trade-off analysis, built the integration, and worked with the data team to feed results from Snowflake. The first experiment found a survey design that readers engaged with more. Deploy hooks then let product launch tests without an engineer.',
     stack: ['GrowthBook', 'Next.js', 'Google Tag Manager', 'Segment', 'Snowflake'],
   },
 ];
@@ -85,9 +109,9 @@ const SelectedWork = () => (
       <h2 id="work-title" className="mt-5 font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
         Recent work at MDLinx.
       </h2>
-      <p className="mt-6 max-w-[68ch] text-base leading-relaxed sm:text-lg">
-        MDLinx is M3 USA&rsquo;s news and content site for physicians. Everything below I owned from spec to production
-        and measured after launch, and most of it now runs without an engineer in the loop.
+      <p className="mt-6 max-w-[68ch] text-base leading-relaxed [text-wrap:balance] sm:text-lg">
+        MDLinx is M3 USA&rsquo;s news and content site for physicians. These projects made the biggest difference to its
+        readers, its revenue, and how we ship.
       </p>
     </Reveal>
 
@@ -101,10 +125,15 @@ const SelectedWork = () => (
                 <initiative.icon size={20} weight="bold" aria-hidden="true" className="shrink-0 text-accent" />
                 {initiative.title}
               </h3>
-              <p className="mt-3 max-w-[68ch] text-sm leading-relaxed">{initiative.impact}</p>
-              <p className="mt-5 font-mono text-[0.7rem] uppercase tracking-label text-muted">
-                {initiative.stack.join(' · ')}
+              <p className="mt-3 max-w-[60ch] text-base font-medium leading-snug text-ink [text-wrap:balance]">
+                {initiative.result}
               </p>
+              <p className="mt-2 max-w-[68ch] text-sm leading-relaxed">{initiative.impact}</p>
+              {initiative.stack && (
+                <p className="mt-5 font-mono text-[0.7rem] uppercase tracking-label text-muted">
+                  {initiative.stack.join(' · ')}
+                </p>
+              )}
             </div>
           </article>
         </Reveal>

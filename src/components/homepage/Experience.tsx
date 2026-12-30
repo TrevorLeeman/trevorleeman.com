@@ -4,6 +4,7 @@ import type { Icon } from 'phosphor-react';
 import Section from '../ui/Section';
 import Eyebrow from '../ui/Eyebrow';
 import Reveal from '../ui/Reveal';
+import Milestones from './Milestones';
 import { LINKEDIN_URL } from '../../lib/links';
 
 type Highlight = { value: string; label: string };
@@ -49,7 +50,7 @@ const Highlights = ({ items, className = '' }: { items: Highlight[]; className?:
         <span aria-hidden="true" className="text-signal">
           ▲
         </span>
-        <span>
+        <span className="[text-wrap:balance]">
           <span className="whitespace-nowrap font-mono text-ink">{highlight.value}</span> {highlight.label}
         </span>
       </li>
@@ -73,7 +74,7 @@ const roles: Role[] = [
   {
     period: '2022 · Present',
     title: 'Senior Software Engineer, Team Lead',
-    meta: 'M3 USA · Software Engineer to Team Lead in four years',
+    meta: 'M3 USA · Software Engineer to Team Lead in under five years',
     icon: Heartbeat,
     logo: m3Logo,
     summary:
@@ -82,15 +83,33 @@ const roles: Role[] = [
       {
         period: 'Sep 2026 · Present',
         title: 'Senior Software Engineer, Team Lead',
-        note: 'Leading the team that builds MDLinx, with the security program and content pipelines I designed now running as team cadence.',
+        note: 'Leading the engineers who build MDLinx, and still shipping alongside them.',
+        highlights: [
+          {
+            value: 'Ten releases',
+            label: 'to production in three months, with about 150 tickets closed across the team',
+          },
+          {
+            value: '47 minutes to 7',
+            label: 'for each deploy, so releases are smaller and fixes reach readers sooner',
+          },
+          {
+            value: '30 upgrades',
+            label: 'in three months, leaving every server, Lambda, and build on a supported Node version',
+          },
+          {
+            value: 'New sponsored product',
+            label: 'launched in October, so client services can deliver sponsored scenarios to physicians',
+          },
+        ],
       },
       {
         period: '2024 · Aug 2026',
         title: 'Senior Software Engineer',
         highlights: [
           {
-            value: 'Endless puzzles',
-            label: 'from an AI generation pipeline I built for Medical Matchup, a Connections-style quiz game',
+            value: 'Reader insight',
+            label: 'from my own analysis in Snowflake, now the team’s working numbers on what brings physicians back',
           },
           {
             value: 'Refresh-free',
@@ -98,13 +117,18 @@ const roles: Role[] = [
               'login and signup after years of a full-page reload, plus a sticky component manager that ended conflicts between banners, extenders, and ads',
           },
           {
-            value: 'Video platform',
-            label: 'built on PlayerJS, Sprout Video, and Contentful with custom analytics events',
+            value: 'One day',
+            label: 'to resolve a Google sign-in outage that affected thousands of users, followed by a written report',
           },
           {
-            value: 'Measurement foundation',
+            value: 'Video platform',
             label:
-              'with site-wide scroll depth tracking, anonymous reader identification across Django and Next.js, and the consent banner',
+              'built on PlayerJS, Sprout Video, and Contentful, with carousels and players editors can place in any article',
+          },
+          {
+            value: 'No rewrite',
+            label:
+              'of a working site: I trialed the Next.js App Router, wrote up the trade-offs, and put the time into features',
           },
         ],
       },
@@ -115,27 +139,30 @@ const roles: Role[] = [
           {
             value: 'Two weeks',
             label:
-              'to build the redesigned MDLinx homepage frontend solo, from scratch, through a last-minute design pivot, meeting an industry awards deadline with my manager out the entire time',
+              'to build the redesigned MDLinx homepage frontend solo, from scratch, through a last-minute design change, in time for an industry awards deadline',
           },
           { value: 'High six figures', label: 'in deals unlocked by an interactive chat product I spearheaded' },
           {
             value: 'Six figures',
             label: 'of pre-sold sponsorship protected by shipping SmartestDoc v2 on a fixed February deadline',
           },
-          { value: '10x', label: 'serverless cost reduction from a new caching strategy' },
+          {
+            value: 'Four major upgrades',
+            label: 'I championed: Node 14 to 18, Next.js 11 to 13, React 17 to 18, TypeScript 4 to 5',
+          },
+          {
+            value: '4x',
+            label: 'lower serverless costs from a new caching strategy that also publishes content updates faster',
+          },
           {
             value: 'Under an hour',
             label:
-              'from a high-priority login bug report to a deployed hotfix, tracked down alone when no one else was online',
-          },
-          {
-            value: 'Four major upgrades',
-            label: 'across the Turborepo monorepo: Node 14 to 18, Next.js 11 to 13, React 17 to 18, TypeScript 4 to 5',
+              'from a report of new users stuck in a registration loop to a deployed hotfix, tracked down alone when no one else was online',
           },
           {
             value: 'Foundations',
             label:
-              'including a Contentful apps monorepo with CI/CD auto-deploys, the codebase’s first Playwright end-to-end tests, trunk-based development, and on-demand ISR through Contentful webhooks',
+              'including the codebase’s first Playwright end-to-end tests, a Contentful apps monorepo with automated deploys, and the move to trunk-based development',
           },
         ],
       },
@@ -198,13 +225,9 @@ const Experience = () => (
         fix end to end. That is the forward deployed engineer&rsquo;s job description, and I was doing it before the
         title existed.
       </p>
-      <p className="mt-4 max-w-[68ch] text-base leading-relaxed sm:text-lg">
-        I&rsquo;m also an AI-native engineer. Agentic coding tools run through my daily workflow: I plan with them,
-        delegate implementation to them, and review everything they produce before it ships. That leverage is how the
-        Medical Matchup puzzle pipeline and the security remediation CLI shipped alongside the product roadmap instead
-        of after it.
-      </p>
     </Reveal>
+
+    <Milestones />
 
     <div className="mt-12 divide-y divide-line border-y border-line">
       {roles.map((role, index) => (

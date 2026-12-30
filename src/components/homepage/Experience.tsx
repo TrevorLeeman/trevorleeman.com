@@ -64,7 +64,6 @@ const CompanyLogo = ({ logo }: { logo: Logo }) => (
     alt=""
     width={logo.width}
     height={logo.height}
-    unoptimized
     className={`shrink-0 ${logo.className ?? ''}`}
     style={{ height: logo.height, width: 'auto' }}
   />

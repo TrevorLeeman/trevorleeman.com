@@ -100,6 +100,8 @@ const headset: Solid = {
  * both sides share these numbers. It rests on the camera.
  */
 export const SCAN = {
+  /** Share of the way to the next stop, on either side, spent scanning before the blocks move on. */
+  hold: 0.22,
   pivot: [-1.85, 4.15, 0.95],
   /** How far the scanner dips when it rests on the camera, in radians. It is built level. */
   tilt: 0.42,

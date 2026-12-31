@@ -35,7 +35,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { blockCount } from './loadStages';
 import type { Stages } from './loadStages';
-import { STAGE_COUNT, TEXTURE_WIDTH } from './shapes';
+import { SCAN, STAGE_COUNT, TEXTURE_WIDTH } from './shapes';
 import { BLOCK_PARS, FINISH, FLOOR_PARS } from './shaders';
 
 type Uniforms = Record<string, IUniform>;
@@ -86,6 +86,8 @@ const JUMP = 2;
 const TOO_FAR = 1.4;
 /** Share of the way between two stops where a sculpture simply rests. */
 const REST = 0.14;
+/** The scanner rests for longer, since it works through its gear while it does. */
+const restAt = (stop: number) => (stop === 2 ? SCAN.hold : REST);
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -480,7 +482,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
   const showPosition = () => {
     const low = Math.min(Math.floor(at), lastStop - 1);
     const through = at - low;
-    show(low + 1, low + 2, clamp01((through - REST) / (1 - REST * 2)), at - Math.round(at));
+    show(low + 1, low + 2, clamp01((through - restAt(low)) / (1 - restAt(low) - restAt(low + 1))), at - Math.round(at));
   };
 
   /** Moves the story along by one frame and says whether it is still moving. */

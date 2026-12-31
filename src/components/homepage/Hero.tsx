@@ -10,8 +10,15 @@ import { chapters } from './landing/story';
 import { useStory } from './landing/useStory';
 import { LINKEDIN_URL } from '../../lib/links';
 
-/** Scroll distance from one chapter to the next, in svh. */
+/** Scroll distance from one chapter to the next, in svh, and the same beside a chapter that lingers. */
 const STEP = 90;
+const LONG_STEP = 104;
+
+/** How far down the track each chapter settles, in svh. */
+const STOPS = chapters.reduce<number[]>((stops, chapter, i) => {
+  const long = chapter.lingers || chapters[i - 1]?.lingers;
+  return [...stops, (stops[i - 1] ?? 0) + (long ? LONG_STEP : STEP)];
+}, []);
 
 /**
  * One panel of copy. On stage, every panel shares the same spot and only the
@@ -155,7 +162,7 @@ const Hero = () => {
       {/* The scroll track: empty distance, with an anchor where each chapter settles. */}
       {!flat && (
         <>
-          <div aria-hidden="true" style={{ height: `${STEP * chapters.length}svh` }} />
+          <div aria-hidden="true" style={{ height: `${STOPS[STOPS.length - 1]}svh` }} />
           {chapters.map((chapter, index) => (
             <div
               key={chapter.id}
@@ -163,7 +170,7 @@ const Hero = () => {
               data-stop
               aria-hidden="true"
               className="pointer-events-none absolute left-0 h-px w-px"
-              style={{ top: `${STEP * (index + 1)}svh` }}
+              style={{ top: `${STOPS[index]}svh` }}
             />
           ))}
         </>

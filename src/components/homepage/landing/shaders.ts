@@ -96,7 +96,7 @@ export const BLOCK_PARS = /* glsl */ `
       vec3 home = leaving ? a.xyz : b.xyz;
       /* Scroll measured from this stop, on whichever side of it the visitor is. */
       float since = leaving ? uLocal + step(uLocal, -0.0001) : uLocal - step(0.0001, uLocal);
-      float stop = clamp(1.0 + since * 7.0, 0.0, 2.0);
+      float stop = clamp(1.0 + since * ${(1 / SCAN.hold).toFixed(4)}, 0.0, 2.0);
       int from = stop < 1.0 ? 0 : 1;
       float k = smoothstep(0.15, 0.85, stop - float(from));
       vec3 aim = mix(AIM[from], AIM[from + 1], k);

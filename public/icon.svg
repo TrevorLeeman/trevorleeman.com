@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <rect width="32" height="32" rx="7" fill="#0b1120" />
   <path fill="#f8fafc" d="M4 6h18v6h-6v14h-6V12H4z" />
-  <path fill="#34d399" d="M18 21h10v5H18z" />
+  <!-- 2.5 pixels tall in a 16px tab, so it snaps to a whole 3 instead of blurring. -->
+  <rect x="18" y="20.9" width="10" height="5.1" fill="#34d399" shape-rendering="crispEdges" />
 </svg>

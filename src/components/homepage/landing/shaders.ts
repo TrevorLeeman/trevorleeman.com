@@ -1,3 +1,7 @@
+import { SCAN } from './shapes';
+
+const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
+
 /**
  * GLSL shared by the lit materials and their shadow passes. There is no clock
  * in here on purpose: every position is a function of where the visitor has
@@ -6,14 +10,14 @@
 const SHARED = /* glsl */ `
   uniform float uMix;       /* 0 to 1 between two sculptures */
   uniform vec3 uShock;      /* x, z, seconds since the click */
-  uniform vec3 uPalette[7];
+  uniform vec3 uPalette[9];
   varying vec3 vTint;
   varying float vGlow;
 
   float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
   vec3 paint(float index) {
     int low = int(floor(index));
-    return mix(uPalette[low], uPalette[min(low + 1, 6)], fract(index));
+    return mix(uPalette[low], uPalette[min(low + 1, 8)], fract(index));
   }
   float ring(float dist) {
     float edge = (dist - uShock.z * 4.2) * 0.8;
@@ -35,6 +39,23 @@ export const BLOCK_PARS = /* glsl */ `
   mat3 gSpin;
   vec3 gPlace;
   float gSize;
+
+  /* Where the scanner aims: the case, the camera, then the light. */
+  const vec3 AIM[3] = vec3[3](${SCAN.targets.map(vec3).join(', ')});
+  const float TURN[3] = float[3](${SCAN.turns.map(turn => turn.toFixed(4)).join(', ')});
+  const vec3 SPAN[3] = vec3[3](${SCAN.spans.map(vec3).join(', ')});
+  const vec3 PIVOT = ${vec3(SCAN.pivot)};
+
+  const vec3 RADIO = ${vec3(SCAN.radio)};
+  const vec3 LAPTOP = ${vec3(SCAN.laptop)};
+
+  mat3 roll(float angle) {
+    float s = sin(angle), c = cos(angle);
+    return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0);
+  }
+  vec3 window(float turn) {
+    return PIVOT + roll(turn - ${SCAN.tilt.toFixed(4)}) * vec3(${SCAN.reach.toFixed(4)}, 0.0, 0.0);
+  }
 
   /* How much of the given sculpture is on stage. */
   float near(int stage) {
@@ -65,12 +86,62 @@ export const BLOCK_PARS = /* glsl */ `
 
     /* Headset microphone and the live end of the pulse. */
     if (group == 1.0) vGlow += (near(2) + near(8)) * 0.3;
-    /* Barcode: the scan line follows the scroll and rests across the middle. */
+    /* Scanner: the scroll turns it from one piece of gear to the next, and the beam follows. */
     float w = near(3);
+    mat3 turned = mat3(1.0);
     if (w > 0.0) {
-      float line = exp(-pow((pos.y - 2.9 + uLocal * 5.0) * 5.5, 2.0)) * w;
-      vTint = mix(vTint, uPalette[4], min(line * 1.4, 1.0));
-      vGlow += line * 0.9;
+      bool leaving = uFrom == 3;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      vec3 home = leaving ? a.xyz : b.xyz;
+      /* Scroll measured from this stop, on whichever side of it the visitor is. */
+      float since = leaving ? uLocal + step(uLocal, -0.0001) : uLocal - step(0.0001, uLocal);
+      float stop = clamp(1.0 + since * 7.0, 0.0, 2.0);
+      int from = stop < 1.0 ? 0 : 1;
+      float k = smoothstep(0.15, 0.85, stop - float(from));
+      vec3 aim = mix(AIM[from], AIM[from + 1], k);
+      vec3 span = mix(SPAN[from], SPAN[from + 1], k);
+      float turn = mix(TURN[from], TURN[from + 1], k);
+
+      if (kind == 7.0) {
+        float angle = turn - ${SCAN.tilt.toFixed(4)};
+        turned = roll(angle * here);
+        pos += (roll(angle) * (home - PIVOT) + PIVOT - home) * here;
+      } else if (kind == 3.0) {
+        vec3 rest = window(0.0);
+        float along = (home.x - rest.x) / (AIM[1].x - rest.x);
+        float ray = (home.y - mix(rest.y, AIM[1].y, along)) / SPAN[1].y;
+        pos += (mix(window(turn), aim, along) + span * ray - home) * here;
+      } else if (kind == 8.0) {
+        /* Radio arcs: each scan sends them on from the grip to the laptop. */
+        vec3 sent = PIVOT + roll(-${SCAN.tilt.toFixed(4)}) * RADIO;
+        vec2 way = LAPTOP.xy - sent.xy;
+        vec2 dot0 = home.xy - sent.xy;
+        float fan = atan(way.x * dot0.y - way.y * dot0.x, dot(way, dot0));
+        float along = fract(length(dot0) / length(way) + stop - 1.0);
+        vec3 source = PIVOT + roll(turn - ${SCAN.tilt.toFixed(4)}) * RADIO;
+        /* A longer trip gets a narrower fan, so the arcs never spread across the copy. */
+        fan *= min(1.0, length(way) / length(LAPTOP.xy - source.xy));
+        vec3 arc = source + roll(fan) * vec3(LAPTOP.xy - source.xy, 0.0) * along;
+        arc.z = mix(source.z, LAPTOP.z, along);
+        pos += (arc - home) * here;
+        gSize *= mix(1.0, smoothstep(0.0, 0.14, along) * (1.0 - smoothstep(0.86, 1.0, along)), here);
+      } else if (kind >= 9.0 && kind <= 11.0) {
+        /* The laptop's list: a row lights once its piece of gear has been scanned. */
+        float row = kind - 9.0;
+        float known = smoothstep(row - 0.35, row - 0.05, stop);
+        vTint *= mix(1.0, 0.3 + 0.7 * known, here);
+        vGlow *= mix(1.0, 0.1 + 0.9 * known, here);
+      } else if (kind >= 4.0 && kind <= 6.0) {
+        /* The piece being scanned lights up, with a bright line where the beam lands. */
+        float lit = 1.0 - smoothstep(0.25, 0.75, abs(float(from) + k - (kind - 4.0)));
+        vec3 off = home - aim;
+        float reach = dot(off.xy, normalize(span.xy));
+        float beside = dot(off.xy, off.xy) - reach * reach;
+        float line = exp(-beside * 260.0) * step(abs(reach), length(span.xy)) * step(-0.35, off.z) * lit * here;
+        vTint = mix(vTint * mix(1.0, 0.62 + 0.38 * lit, here), uPalette[4], line);
+        vGlow = vGlow * mix(1.0, 0.4 + 0.6 * lit, here) + (lit * 0.06 + line) * here;
+      }
     }
     /* A/B: the winner stands a little taller. */
     if (group == 2.0) pos.y += near(5) * 0.3;
@@ -94,7 +165,7 @@ export const BLOCK_PARS = /* glsl */ `
 
     float angle = flight * 0.5;
     float s = sin(angle), c = cos(angle);
-    gSpin = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
+    gSpin = turned * mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
     gPlace = pos;
   }
 `;
@@ -109,7 +180,7 @@ export const FLOOR_PARS = /* glsl */ `
   void placeTile() {
     float col = mod(float(gl_InstanceID), uGrid.x);
     float row = floor(float(gl_InstanceID) / uGrid.x);
-    vec2 at = vec2(col - uGrid.x * 0.5 + 0.5, 9.0 / uGrid.z - row) * uGrid.z;
+    vec2 at = vec2(col - uGrid.x * 0.5 + 0.5, 14.0 / uGrid.z - row) * uGrid.z;
     float r = length(at);
 
     /* Each rebuild sends one low swell outward, at the pace of the scroll. */

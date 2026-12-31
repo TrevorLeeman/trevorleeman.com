@@ -11,7 +11,7 @@ import { useStory } from './landing/useStory';
 import { LINKEDIN_URL } from '../../lib/links';
 
 /** Scroll distance from one chapter to the next, in svh. */
-const STEP = 78;
+const STEP = 90;
 
 /**
  * One panel of copy. On stage, every panel shares the same spot and only the

@@ -27,7 +27,8 @@ export const useStory = (flat: boolean) => {
     if (!section || flat) return;
     let frame = 0;
     let start = 0;
-    let step = 1;
+    /** How far down the section each stop is, starting with the landing. */
+    let tops = [0, 1];
     let stops = 0;
     let before = 0;
     let pace = 0;
@@ -35,8 +36,14 @@ export const useStory = (flat: boolean) => {
     /** The stop a clicked link is on its way to, which may be several chapters off. */
     let bound: number | null = null;
 
+    /** The place in the story for a distance down the section. */
+    const locate = (scrolled: number) => {
+      if (scrolled <= 0) return 0;
+      const next = tops.findIndex(top => top > scrolled);
+      return next < 0 ? stops : next - 1 + (scrolled - tops[next - 1]) / (tops[next] - tops[next - 1]);
+    };
     const measure = (now: number) => {
-      const at = Math.min(stops, Math.max(0, (window.scrollY - start) / step));
+      const at = locate(window.scrollY - start);
       const nearest = Math.round(at);
       const elapsed = Math.max(1, now - before);
       const current = (Math.abs(at - position.current) / elapsed) * 1000;
@@ -66,7 +73,7 @@ export const useStory = (flat: boolean) => {
       const anchors = section.querySelectorAll<HTMLElement>('[data-stop]');
       const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
       stops = anchors.length;
-      step = anchors[0]?.offsetTop || 1;
+      tops = [0, ...Array.from(anchors, anchor => anchor.offsetTop)];
       start = section.getBoundingClientRect().top + window.scrollY - header;
       schedule();
     };
@@ -76,7 +83,7 @@ export const useStory = (flat: boolean) => {
       if (!target || event.metaKey || event.ctrlKey || event.shiftKey) return;
       const top = target.getBoundingClientRect().top + window.scrollY;
       const landing = section.getBoundingClientRect().top + window.scrollY;
-      bound = Math.round(Math.min(stops, Math.max(0, (top - landing) / step)));
+      bound = Math.round(locate(top - landing));
     };
     /* The visitor took over mid-jump. */
     const release = () => {

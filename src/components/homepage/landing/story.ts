@@ -18,6 +18,8 @@ export type Chapter = {
   title: string;
   body: string;
   skills: string[];
+  /** Its sculpture does something of its own, so it gets more scroll on either side. */
+  lingers?: boolean;
 };
 
 export const chapters: Chapter[] = [
@@ -36,6 +38,7 @@ export const chapters: Chapter[] = [
     title: 'I built what people needed.',
     body: 'As a web developer at Everett Community College, I found the work that slowed people down and built software to fix it, from a barcode inventory system to a student ID migration across dozens of databases.',
     skills: ['JavaScript', 'PHP', 'SQL Server', 'Linux'],
+    lingers: true,
   },
   {
     id: 'story-2023',

@@ -35,7 +35,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { blockCount } from './loadStages';
 import type { Stages } from './loadStages';
-import { STAGE_COUNT, TEXTURE_WIDTH } from './shapes';
+import { SCAN, STAGE_COUNT, TEXTURE_WIDTH } from './shapes';
 import { BLOCK_PARS, FINISH, FLOOR_PARS } from './shaders';
 
 type Uniforms = Record<string, IUniform>;
@@ -56,11 +56,22 @@ type SceneOptions = {
 };
 
 /** How the camera frames each stage. The angle never changes, so the room never swings. */
-type Shot = { reach: number; lift: number; lookY: number; lookX: number; shift: number };
+type Shot = {
+  reach: number;
+  lift: number;
+  lookY: number;
+  lookX: number;
+  shift: number;
+  /** Where the copy sits underneath: extra distance and height, for sculptures wider than the rest. */
+  stacked: number;
+  raise: number;
+};
 
-const SCULPTURE: Shot = { reach: 1.04, lift: 1.7, lookY: 2.55, lookX: 0, shift: 0.21 };
+const SCULPTURE: Shot = { reach: 1.04, lift: 1.7, lookY: 2.55, lookX: 0, shift: 0.21, stacked: 1, raise: 0 };
 const SHOTS: Shot[] = Array.from({ length: STAGE_COUNT }, () => SCULPTURE);
-SHOTS[STAGE_COUNT - 1] = { reach: 1.2, lift: 1.7, lookY: 3.1, lookX: 0.4, shift: 0.06 };
+SHOTS[STAGE_COUNT - 1] = { reach: 1.2, lift: 1.7, lookY: 3.1, lookX: 0.4, shift: 0.06, stacked: 1, raise: 0 };
+/* The scanner and its gear. */
+SHOTS[3] = { ...SCULPTURE, stacked: 1.28, raise: 0.08 };
 
 const ORBIT = -0.34;
 const FOV = 30;
@@ -70,11 +81,13 @@ const SIDE_BY_SIDE = '(min-width: 640px) and (min-aspect-ratio: 1/1)';
 
 /** Seconds for the first build, and for a direct rebuild after a jump. */
 const INTRO = 2.4;
-const JUMP = 1.7;
+const JUMP = 2;
 /** Farther than this from the target, the scene stops following the scroll and waits to jump. */
-const TOO_FAR = 1.3;
+const TOO_FAR = 1.4;
 /** Share of the way between two stops where a sculpture simply rests. */
-const REST = 0.16;
+const REST = 0.14;
+/** The scanner rests for longer, since it works through its gear while it does. */
+const restAt = (stop: number) => (stop === 2 ? SCAN.hold : REST);
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -88,6 +101,8 @@ const frameShot = (from: number, to: number, t: number): Shot => {
     lookY: mix(a.lookY, b.lookY, k),
     lookX: mix(a.lookX, b.lookX, k),
     shift: mix(a.shift, b.shift, k),
+    stacked: mix(a.stacked, b.stacked, k),
+    raise: mix(a.raise, b.raise, k),
   };
 };
 
@@ -194,7 +209,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
   const targets = dataTexture(stages.targets, stages.rows);
   const traits = dataTexture(stages.traits, stages.rows);
-  const palette = Array.from({ length: 7 }, () => new Color());
+  const palette = Array.from({ length: 9 }, () => new Color());
 
   const grid = compact ? new Vector3(44, 58, 0.6) : new Vector3(100, 70, 0.5);
   const uniforms = {
@@ -288,6 +303,8 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     palette[4].set(dark ? 0xfb7185 : 0xf43f5e);
     palette[5].set(dark ? 0xdbe4f3 : 0x1e293b);
     palette[6].set(dark ? 0x38bdf8 : 0x0ea5e9);
+    palette[7].set(dark ? 0xdbe4f3 : 0xf8fafc);
+    palette[8].set(0x0b1120);
 
     environment?.dispose();
     const { room, dispose } = buildRoom(dark);
@@ -329,7 +346,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     const short = height < 600;
     const view = 2 * Math.tan((FOV * Math.PI) / 360);
     const base = tall ? Math.max(5.7 / (view * camera.aspect), 5 / (view * (short ? 0.33 : 0.46))) : 13.4;
-    const reach = base * (tall ? 1 : shot.reach * Math.max(1, 1.72 / camera.aspect));
+    const reach = base * (tall ? shot.stacked : shot.reach * Math.max(1, 1.72 / camera.aspect));
     const last = STAGE_COUNT - 1;
     const onLast = (from === last ? 1 - t : 0) + (to === last ? t : 0);
     const lookX = tall ? 3.4 * smooth(clamp01(onLast)) : shot.lookX;
@@ -337,7 +354,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     camera.lookAt(lookX, shot.lookY, 0);
     const offsetX = tall ? 0 : -shot.shift * width;
     /* The last sculpture is the lowest, so it moves up to clear the copy under it. */
-    const offsetY = tall ? height * (short ? 0.28 + 0.05 * onLast : 0.2 + 0.055 * onLast) : 0;
+    const offsetY = tall ? height * ((short ? 0.28 + 0.05 * onLast : 0.2 + 0.055 * onLast) + shot.raise) : 0;
     camera.setViewOffset(width, height, offsetX, offsetY, width, height);
     camera.updateMatrixWorld();
     fog.near = reach * 1.02;
@@ -450,7 +467,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
   };
 
   const spring = (goal: number, dt: number) => {
-    const omega = 7.5;
+    const omega = 6;
     const gap = at - goal;
     const pull = (speed + omega * gap) * dt;
     const decay = Math.exp(-omega * dt);
@@ -465,7 +482,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
   const showPosition = () => {
     const low = Math.min(Math.floor(at), lastStop - 1);
     const through = at - low;
-    show(low + 1, low + 2, clamp01((through - REST) / (1 - REST * 2)), at - Math.round(at));
+    show(low + 1, low + 2, clamp01((through - restAt(low)) / (1 - restAt(low) - restAt(low + 1))), at - Math.round(at));
   };
 
   /** Moves the story along by one frame and says whether it is still moving. */

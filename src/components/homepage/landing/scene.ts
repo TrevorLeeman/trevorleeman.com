@@ -220,7 +220,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
   const targets = dataTexture(stages.targets, stages.rows);
   const traits = dataTexture(stages.traits, stages.rows);
-  const palette = Array.from({ length: 21 }, () => new Color());
+  const palette = Array.from({ length: 22 }, () => new Color());
 
   const grid = compact ? new Vector3(44, 76, 0.6) : new Vector3(100, 70, 0.5);
   const uniforms = {
@@ -332,6 +332,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
       0x8c2f45,
       0xcbb083,
       ink[2],
+      0x7a482f,
     ].forEach((color, i) => palette[9 + i].set(color));
 
     environment?.dispose();

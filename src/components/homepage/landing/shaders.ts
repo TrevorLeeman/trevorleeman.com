@@ -10,14 +10,14 @@ const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 const SHARED = /* glsl */ `
   uniform float uMix;       /* 0 to 1 between two sculptures */
   uniform vec3 uShock;      /* x, z, seconds since the click */
-  uniform vec3 uPalette[21];
+  uniform vec3 uPalette[22];
   varying vec3 vTint;
   varying float vGlow;
 
   float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
   vec3 paint(float index) {
     int low = int(floor(index));
-    return mix(uPalette[low], uPalette[min(low + 1, 20)], fract(index));
+    return mix(uPalette[low], uPalette[min(low + 1, 21)], fract(index));
   }
   float ring(float dist) {
     float edge = (dist - uShock.z * 4.2) * 0.8;

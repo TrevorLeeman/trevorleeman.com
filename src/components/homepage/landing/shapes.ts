@@ -29,6 +29,7 @@ const DENIM = 17;
 const BURGUNDY = 18;
 const KHAKI = 19;
 const CHARCOAL = 20;
+const SKIN_DEEP = 21;
 
 /** `snug` closes the seams between blocks, for thin pieces that a light behind would shine through. */
 type Paint = { color: number; glow?: number; group?: number; snug?: boolean };
@@ -548,7 +549,7 @@ const deal: Solid = {
 const CORAL = AMBER + 0.55;
 
 type Point = [number, number, number];
-type Hair = 'swept' | 'short' | 'fringe' | 'long' | 'cap' | 'bald';
+type Hair = 'swept' | 'short' | 'long' | 'curly' | 'scarf' | 'cap' | 'bald';
 type Character = { x: number; y?: number; z: number; s: number; color: number; group: number };
 type Person = Character & {
   skin: number;
@@ -598,15 +599,23 @@ const hairAt = (c: Person, u: number, h: number, w: number): number | null => {
       if (top && h > 0.33 - side * 0.12) return c.hair;
       return near(0.035) && (w < 0.02 ? h > -0.2 : side > 0.36 && w < 0.2 && h > 0) ? c.hair : null;
     }
-    case 'fringe':
     case 'long': {
       const around = h > 0 ? near(0.085) : side < 0.5 && w > -0.45 && w < (h < -0.45 ? 0.36 : 0.28) && h > -0.9;
       if (!around) return null;
-      /* A straight fringe down to the brows, or a part in the middle that falls to the sides. */
-      const line = c.style === 'fringe' ? 0.17 : 0.42 - side * 0.6;
+      /* A part in the middle that falls to the sides. */
       const falls = side > (h < -0.45 ? 0.22 : 0.34);
-      if (!(h > line || falls || w < -0.04)) return null;
-      return c.style === 'long' && h < 0.3 && Math.sin(u * 40) > 0.2 ? c.hair + 0.3 : c.hair;
+      if (!(h > 0.42 - side * 0.6 || falls || w < -0.04)) return null;
+      return h < 0.3 && Math.sin(u * 40) > 0.2 ? c.hair + 0.3 : c.hair;
+    }
+    case 'curly': {
+      const curl = 0.045 * Math.sin(u * 17) * Math.sin(h * 17) * Math.cos(w * 15);
+      const open = w > 0.08 && h < 0.25 - side * 0.25 && side < 0.38;
+      return !open && h < 0.72 && Math.hypot(u, (h - 0.16) * 1.05, w + 0.1) < 0.64 + curl ? c.hair : null;
+    }
+    case 'scarf': {
+      const open = w > 0.08 && (u / 0.32) ** 2 + ((h + 0.03) / 0.37) ** 2 < 1;
+      const drape = h < -0.3 && h > -0.72 && Math.hypot(u, w * 1.25) < 0.3 + (-0.3 - h) * 0.3;
+      return (!open && near(0.075)) || drape ? c.hair : null;
     }
     case 'cap':
       if (h > 0.15 && soft(u, h - 0.14, w, [0.47, 0.46, 0.46]) < 1) return KHAKI;
@@ -650,7 +659,7 @@ const person = (c: Person, px: number, py: number, pz: number): Paint | null => 
   const hair = hairAt(c, u, h, w);
   if (hair !== null) return { color: hair, group, snug: true };
   if (soft(u, h, w, [headWidth, headHeight, 0.4]) < 1) return { color: skin, group, snug: true };
-  const ears = c.style !== 'fringe' && c.style !== 'long';
+  const ears = c.style !== 'scarf' && c.style !== 'long';
   if (ears && Math.hypot(side - headWidth - 0.03, h + 0.02, w) < 0.11) return { color: skin, group, snug: true };
   if (v > 1.2 && v < 1.45 && Math.hypot(u, w) < 0.16) return { color: skin, group };
   if (v > 0.46 && v < 1.38) {
@@ -762,25 +771,23 @@ const trevor = (c: Person, face: Face) => [
 ];
 
 /** The people in the room. */
-const SCARF = {
+const CURLY = {
   color: RUST,
-  skin: SKIN_LIGHT,
-  hair: BROWN + 0.3,
-  style: 'short' as const,
+  skin: SKIN_DEEP,
+  hair: BLACK,
+  style: 'curly' as const,
+  brows: BLACK,
+  legs: NAVY,
+  glasses: [AMBER] as [number],
+  front: [[['#####', '#####', '.###.', '.###.', '.###.', '.###.'], GRAY]] as [string[], number][],
+};
+const SCARF = {
+  color: DENIM,
+  skin: SKIN_TAN,
+  hair: SIGNAL,
+  style: 'scarf' as const,
   brows: BROWN,
   legs: NAVY,
-  front: [[['#######', '#######', '.##.##.', '.##.##.', '.##.##.', '.##....'], GRAY]] as [string[], number][],
-};
-const BANGS = {
-  color: BLACK,
-  skin: SKIN_LIGHT,
-  hair: BROWN,
-  style: 'fringe' as const,
-  legs: DENIM,
-  front: [
-    [['##...##', '##...##', '#.....#'], GRAY],
-    [['###', '###', '###', '###', '###', '###'], ROSE],
-  ] as [string[], number][],
 };
 const WAVES = {
   color: CHARCOAL,
@@ -950,7 +957,7 @@ const BACK_ROW = { y: RISER.y, z: 0.1, s: 0.86 };
 /** Each takes some convincing, and each shows it in their own way. */
 const SEATS: Omit<Person, 'group'>[] = [
   {
-    ...BANGS,
+    ...SCARF,
     ...FRONT_ROW,
     x: -0.66,
     /* Chin in hand, then a round of applause. */
@@ -964,7 +971,7 @@ const SEATS: Omit<Person, 'group'>[] = [
     ],
   },
   {
-    ...SCARF,
+    ...CURLY,
     ...BACK_ROW,
     x: 0.04,
     arms: CROSSED,
@@ -1143,7 +1150,7 @@ const AGENTS: Character[] = [
 ];
 const PEOPLE: Person[] = [
   { ...WAVES, x: -0.85, z: -0.6, s: 0.98, group: 33, arms: STRIDE },
-  { ...POINTER, x: -2.6, z: -2.0, s: 0.95, group: 35, arms: STRIDE },
+  { ...CURLY, x: -2.6, z: -2.0, s: 0.95, group: 35, arms: STRIDE },
 ];
 
 const parade: Solid = {

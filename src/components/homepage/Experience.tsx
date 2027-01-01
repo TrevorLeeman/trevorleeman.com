@@ -137,8 +137,8 @@ const roles: Role[] = [
         highlights: [
           { value: 'High six figures', label: 'in deals unlocked by an interactive chat product I spearheaded' },
           {
-            value: 'Six figures',
-            label: 'of pre-sold sponsorship protected by shipping SmartestDoc v2 on a fixed February deadline',
+            value: 'On deadline',
+            label: 'with SmartestDoc v2, a medical quiz whose sponsorship was already sold',
           },
           {
             value: 'Two weeks',

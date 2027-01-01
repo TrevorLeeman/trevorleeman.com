@@ -28,7 +28,7 @@ const answers = [
   {
     question: 'What technologies does Trevor use?',
     answer:
-      'Mostly TypeScript, React, Next.js, Node.js, and GraphQL, along with Django, PostgreSQL, AWS, and Google Cloud. For AI work, I use Claude Code.',
+      'Mostly TypeScript, React, Next.js, Node.js, and GraphQL, along with Python, Django, PostgreSQL, AWS, and Google Cloud. I self-host with Docker, Coolify, Traefik, and Cloudflare, and use Claude Code every day.',
   },
 ];
 

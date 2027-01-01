@@ -18,7 +18,8 @@ const SKY = 6;
 const PAPER = 7;
 const PRINT = 8;
 
-type Paint = { color: number; glow?: number; group?: number };
+/** `snug` closes the seams between blocks, for thin pieces that a light behind would shine through. */
+type Paint = { color: number; glow?: number; group?: number; snug?: boolean };
 type Solid = {
   min: [number, number, number];
   max: [number, number, number];
@@ -52,45 +53,169 @@ const polyline = (p: number[], points: number[][]) => {
   return best;
 };
 
-const heart: Solid = {
-  min: [-2.6, 0.4, -1.6],
-  max: [2.6, 5.4, 1.6],
+/** Share of the way to the next stop, on either side, that a sculpture with something to do spends doing it. */
+export const HOLD = 0.22;
+
+/** Distance from a point to the edge of a rounded box, negative inside. */
+const roundedBox = (x: number, y: number, halfW: number, halfH: number, r: number) => {
+  const dx = Math.abs(x) - halfW + r;
+  const dy = Math.abs(y) - halfH + r;
+  return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - r;
+};
+
+/** Small square pixels laid onto a face: `#` is a pixel, and rows read from the top. */
+const pixels = (rows: string[], [cx, cy, z]: number[], size: number, paint: Paint): Voxel[] =>
+  rows.flatMap((row, j) =>
+    row
+      .split('')
+      .flatMap((cell, i) =>
+        cell === '#'
+          ? [{ x: cx + (i - (row.length - 1) / 2) * size, y: cy + ((rows.length - 1) / 2 - j) * size, z, size, paint }]
+          : [],
+      ),
+  );
+
+/** One beat, as x and height from the middle of the bar. */
+const HEARTBEAT = [
+  [-3, 0],
+  [-1.6, 0],
+  [-1.42, 0.14],
+  [-1.22, 0],
+  [-1.05, -0.14],
+  [-0.78, 0.42],
+  [-0.48, -0.36],
+  [-0.3, 0],
+  [0, 0.16],
+  [0.2, 0],
+  [2, 0],
+];
+
+/** The mark from public/icon.svg: a T with a cursor at its foot, which together also make the L. */
+const mark: Solid = {
+  min: [-2.8, 0.4, -0.8],
+  max: [2.8, 5.3, 0.8],
   at: (x, y, z) => {
-    const s = 2.02;
-    const u = x / s;
-    const v = (y - 2.72) / s;
-    const w = z / s;
-    const body = u * u + 2.25 * w * w + v * v - 1;
-    if (body ** 3 - u * u * v ** 3 - 0.1125 * w * w * v ** 3 > 0) return null;
-    return { color: ACCENT + clamp01(0.5 + u * 0.42 - v * 0.38) };
+    if (Math.abs(z) > 0.62) return null;
+    /* Back into the icon's own units, with its foot just off the floor. */
+    const u = x / 0.225 + 16;
+    const v = 26 - (y - 0.6) / 0.225;
+    if (u > 17 && u < 28 && v > 21.7 && v < 26) return { color: SIGNAL, glow: 0.55, group: 1 };
+    const bar = u > 4 && u < 21 && v > 6 && v < 11;
+    const stem = u > 10 && u < 15 && v > 6 && v < 26;
+    if (!bar && !stem) return null;
+    return { color: ACCENT + clamp01((u - 4) / 30 + (v - 6) / 55) };
+  },
+  /* A heartbeat runs across the bar, for the physicians the work is for. */
+  loose: face => {
+    const size = 0.1;
+    const front = face(0, 0, 4.2);
+    const height = (x: number) => {
+      const at = HEARTBEAT.findIndex(point => point[0] > x);
+      const [[ax, ay], [bx, by]] = [HEARTBEAT[at - 1], HEARTBEAT[at]];
+      return ay + ((by - ay) * (x - ax)) / (bx - ax);
+    };
+    return Array.from({ length: 34 }, (_, i) => -2.43 + i * size).flatMap(x => {
+      /* Each column reaches to where the next one starts, so the steep parts have no gaps. */
+      const [from, to] = [Math.round(height(x) / size), Math.round(height(x + size) / size)];
+      const rows = Math.max(1, Math.abs(to - from));
+      return Array.from({ length: rows }, (_, j) => ({
+        x,
+        y: 4.5 + (from + j * Math.sign(to - from)) * size,
+        z: front,
+        size,
+        paint: { color: PAPER, glow: 0.75 },
+      }));
+    });
   },
 };
 
-const headset: Solid = {
-  min: [-2.8, 0.4, -1.2],
-  max: [2.8, 5.5, 2.2],
+/** Pixels that say the problem, pixels that say it is solved, and the surfaces that change color between them. */
+const PROBLEM = 13;
+const SOLVED = 14;
+const MOOD = 15;
+const PHONE = 18;
+
+const SAD = ['##.....##', '##.....##', '.........', '.........', '..#####..', '.#.....#.', '#.......#'];
+const GLAD = ['##.....##', '##.....##', '.........', '.........', '#.......#', '.#.....#.', '..#####..'];
+const HELP = ['#.#.###.#...###.#', '#.#.#...#...#.#.#', '###.##..#...###.#', '#.#.#...#...#....', '#.#.###.###.#...#'];
+const FIXED = [
+  '###.#.#.#.###.##..#',
+  '#...#.#.#.#...#.#.#',
+  '##..#..#..##..#.#.#',
+  '#...#.#.#.#...#.#..',
+  '#...#.#.#.###.##..#',
+];
+const MONITOR = [-0.95, 3.15];
+const CALL = [1.72, 4.0];
+
+/** Centers of a grid of keys around a middle. */
+const keys = (columns: number, rows: number, pitch: number) =>
+  Array.from({ length: columns * rows }, (_, i) => [
+    ((i % columns) - (columns - 1) / 2) * pitch,
+    (Math.floor(i / columns) - (rows - 1) / 2) * pitch,
+  ]);
+
+/** A computer with a problem, and a phone with someone on the other end of it. */
+const helpDesk: Solid = {
+  min: [-3, 0.4, -1.4],
+  max: [3.1, 5.2, 2.1],
   at: (x, y, z) => {
-    const cy = 3.15;
-    const side = Math.abs(x);
-    const mic = segment([x, y, z], [-0.75, cy - 2.05, 1.6], [-0.35, cy - 2.05, 1.75]);
-    if (mic < 0.2) return { color: SIGNAL, glow: 0.25, group: 1 };
-    const boom = polyline(
-      [x, y, z],
-      [
-        [-2.15, cy - 1.2, 0.2],
-        [-1.9, cy - 1.85, 0.8],
-        [-1.35, cy - 2.05, 1.3],
-        [-0.75, cy - 2.05, 1.6],
-      ],
-    );
-    if (boom < 0.12) return { color: INK };
-    const cup = ((y - (cy - 0.65)) / 1.02) ** 2 + (z / 0.88) ** 2;
-    if (side > 1.92 && side < 2.5 && cup < (side > 2.34 ? 0.72 : 1))
-      return { color: ACCENT + clamp01(x > 0 ? 0.75 : 0.1) };
-    if (side > 1.5 && side <= 1.92 && cup < 0.74) return { color: INK };
-    const band = y > cy ? Math.abs(Math.hypot(x, y - cy) - 1.98) : Math.abs(side - 1.98);
-    if (y > cy - 0.2 && band < 0.19 && Math.abs(z) < 0.36) return { color: ACCENT + clamp01((x + 2) / 4) };
+    const call = roundedBox(x - CALL[0], y - CALL[1], 1.22, 0.56, 0.26);
+    /* The tail points down at the handset. */
+    const tail = y < CALL[1] - 0.5 && y > 2.95 && x > 1.72 && x < 1.72 + (y - 2.95) * 0.85;
+    if (z > 0.95 && z < 1.25 && (call < 0 || tail)) return { color: ROSE, glow: 0.12, group: MOOD, snug: true };
+
+    /* The handset lies across its cradle, over a sloped body with a keypad. */
+    const px = x - 1.95;
+    const pz = z - 0.95;
+    const handset = y - 1.78 - 0.1 * Math.cos(px * 2.4);
+    if (Math.abs(px) < 0.98 && Math.abs(pz + 0.16) < 0.21 && Math.abs(handset) < 0.15) return { color: INK };
+    if (Math.abs(Math.abs(px) - 0.76) < 0.23 && Math.abs(pz + 0.16) < 0.25 && y > 1.42 && y < 1.85)
+      return { color: INK };
+    if (Math.abs(px) < 0.9 - (y - 0.5) * 0.24 && pz > -0.45 && pz < 0.5 && y > 0.5 && y < 1.5)
+      return { color: ACCENT + 0.1, group: PHONE };
+
+    const mx = Math.abs(x - MONITOR[0]);
+    const my = y - MONITOR[1];
+    /* A deep tube that narrows toward the back. */
+    const back = clamp01((-z - 0.1) / 1.2) * 0.6;
+    if (z > -1.3 && z < 0.62 && roundedBox(x - MONITOR[0], my, 1.8 - back, 1.52 - back, 0.2) < 0) {
+      if (mx < 1.46 && Math.abs(my - 0.08) < 1.13 && z > 0.4)
+        return z < 0.54 ? { color: SKY, glow: 0.3, group: MOOD } : null;
+      if (Math.hypot(x - MONITOR[0] - 1.4, my + 1.3) < 0.09 && z > 0.45) return { color: SIGNAL, glow: 0.7 };
+      return { color: INK };
+    }
+    if (mx < 0.5 && y > 0.7 && y < 1.7 && z > -0.6 && z < 0.1) return { color: SHADE };
+    if (mx < 1.0 && y > 0.5 && y < 0.74 && z > -0.8 && z < 0.4) return { color: INK };
+    if (mx < 1.5 && y > 0.5 && y < 0.72 && z > 0.85 && z < 1.75) {
+      return { color: SHADE };
+    }
     return null;
+  },
+  loose: face => {
+    const screen = [MONITOR[0], MONITOR[1] + 0.08, face(MOOD, MONITOR[0], MONITOR[1])];
+    const call = [CALL[0], CALL[1], face(MOOD, CALL[0], CALL[1])];
+    const white = (group: number): Paint => ({ color: PAPER, glow: 0.55, group });
+    return [
+      ...pixels(SAD, screen, 0.19, white(PROBLEM)),
+      ...pixels(GLAD, screen, 0.19, white(SOLVED)),
+      ...pixels(HELP, call, 0.112, white(PROBLEM)),
+      ...pixels(FIXED, call, 0.108, white(SOLVED)),
+      ...keys(3, 3, 0.25).map(([kx, ky]) => ({
+        x: 1.95 + kx,
+        y: 0.98 + ky,
+        z: face(PHONE, 1.95, 0.98),
+        size: 0.17,
+        paint: { color: PAPER, glow: 0.1 },
+      })),
+      ...keys(12, 3, 0.235).map(([kx, kz]) => ({
+        x: MONITOR[0] + kx,
+        y: 0.74,
+        z: 1.3 + kz,
+        size: 0.18,
+        paint: { color: INK },
+      })),
+    ];
   },
 };
 
@@ -100,8 +225,6 @@ const headset: Solid = {
  * both sides share these numbers. It rests on the camera.
  */
 export const SCAN = {
-  /** Share of the way to the next stop, on either side, spent scanning before the blocks move on. */
-  hold: 0.22,
   pivot: [-1.85, 4.15, 0.95],
   /** How far the scanner dips when it rests on the camera, in radians. It is built level. */
   tilt: 0.42,
@@ -357,24 +480,52 @@ const scanner: Solid = {
   ],
 };
 
-const browser: Solid = {
-  min: [-2.95, 0.8, -0.16],
-  max: [2.95, 5.0, 0.6],
+/** The reply, which arrives after the question, and the coins that arrive after the reply. */
+const REPLY = 16;
+const COINS = 17;
+const ASK = [-1.05, 4.35];
+const ANSWER = [1.2, 2.92];
+const DOLLAR = ['...#...', '.#####.', '#..#..#', '#..#...', '.#####.', '...#..#', '#..#..#', '.#####.', '...#...'];
+
+/** A conversation that ends in a deal. Six stacks of coins, for the six figures. */
+const deal: Solid = {
+  min: [-3.1, 0.4, -0.9],
+  max: [3.1, 5.4, 1.5],
   at: (x, y, z) => {
-    const inBox = (x0: number, x1: number, y0: number, y1: number, depth: number) =>
-      x > x0 && x < x1 && y > y0 && y < y1 && z > -0.1 && z < depth;
-    const dot = [ROSE, AMBER, SIGNAL].findIndex((_, i) => Math.hypot(x + 2.48 - i * 0.46, y - 4.68) < 0.15);
-    if (dot >= 0 && z > 0 && z < 0.42) return { color: [ROSE, AMBER, SIGNAL][dot], glow: 0.35 };
-    if (inBox(-2.85, 2.85, 4.42, 4.94, 0.26)) return { color: SLATE };
-    if (inBox(-2.55, 0.25, 2.55, 4.15, 0.48)) return { color: ACCENT + clamp01((x + 2.5) / 2.8) };
-    if (inBox(0.6, 2.55, 3.83, 4.12, 0.4)) return { color: INK };
-    if (inBox(0.6, 2.2, 3.35, 3.64, 0.4)) return { color: INK };
-    if (inBox(0.6, 1.6, 2.6, 2.98, 0.48)) return { color: SIGNAL, glow: 0.35 };
-    for (let card = 0; card < 3; card += 1) {
-      const left = -2.55 + card * 1.77;
-      if (inBox(left, left + 1.56, 1.2, 2.2, 0.36)) return { color: [SKY, ACCENT, SIGNAL][card] };
+    if (Math.abs(z) < 0.24) {
+      const tail = y > 3.0 && y < 3.6 && x > -2.6 && x < -2.6 + (y - 3.0) * 1.1;
+      if (roundedBox(x - ASK[0], y - ASK[1], 1.85, 0.85, 0.34) < 0 || tail) return { color: ACCENT };
     }
-    return inBox(-2.85, 2.85, 0.9, 4.94, 0.08) ? { color: SLATE } : null;
+    if (z > 0.3 && z < 0.72) {
+      const tail = y > 1.55 && y < 2.3 && x < 2.7 && x > 2.7 - (y - 1.55) * 0.95;
+      if (roundedBox(x - ANSWER[0], y - ANSWER[1], 1.6, 0.86, 0.34) < 0 || tail)
+        return { color: SIGNAL, glow: 0.12, group: REPLY, snug: true };
+    }
+    const stack = Math.floor((x + 2.94) / 0.9);
+    if (stack < 0 || stack > 5) return null;
+    const coin = Math.floor((y - 0.5) / 0.21);
+    if (coin < 0 || coin > stack) return null;
+    const r = Math.hypot(x + 2.94 - 0.45 - stack * 0.9, z - 1.12);
+    return r < 0.4 ? { color: AMBER + (coin % 2 ? 0.34 : 0), glow: 0.1, group: COINS } : null;
+  },
+  loose: face => {
+    const ask = face(0, ASK[0], ASK[1]);
+    return [
+      ...[26, 30, 17].flatMap((length, row) =>
+        Array.from({ length }, (_, i) => ({
+          x: ASK[0] - 1.42 + i * 0.098,
+          y: ASK[1] + 0.42 - row * 0.42,
+          z: ask,
+          size: 0.1,
+          paint: { color: PAPER, glow: 0.4 },
+        })),
+      ),
+      ...pixels(DOLLAR, [...ANSWER, face(REPLY, ANSWER[0], ANSWER[1])], 0.145, {
+        color: PAPER,
+        glow: 0.6,
+        group: REPLY,
+      }),
+    ];
   },
 };
 
@@ -471,7 +622,7 @@ const pulse: Solid = {
   },
 };
 
-const SOLIDS = [heart, headset, scanner, browser, letters, bolt, board, pulse];
+const SOLIDS = [mark, helpDesk, scanner, deal, letters, bolt, board, pulse];
 
 /** Stage 0 is the blocks waiting under the floor, before anything is built. */
 export const STAGE_COUNT = SOLIDS.length + 1;
@@ -516,7 +667,7 @@ const faceOf =
   (group, x, y) =>
     voxels.reduce(
       (front, voxel) =>
-        voxel.paint.group === group && Math.abs(voxel.x - x) < pitch && Math.abs(voxel.y - y) < pitch
+        (voxel.paint.group ?? 0) === group && Math.abs(voxel.x - x) < pitch && Math.abs(voxel.y - y) < pitch
           ? Math.max(front, voxel.z + pitch / 2)
           : front,
       -Infinity,
@@ -599,7 +750,8 @@ export const buildStages = (count: number) => {
     const blocks: Block[] = Array.from({ length: count }, (_, i) => {
       /* Leftover blocks hide at zero size inside a visible one until they are needed. */
       const spare = i >= voxels.length;
-      const { x, y, z, paint, size = pitch * 0.96 } = spare ? voxels[Math.floor(random() * voxels.length)] : voxels[i];
+      const voxel = spare ? voxels[Math.floor(random() * voxels.length)] : voxels[i];
+      const { x, y, z, paint, size = pitch * (paint.snug ? 1.05 : 0.96) } = voxel;
       return {
         x,
         y,

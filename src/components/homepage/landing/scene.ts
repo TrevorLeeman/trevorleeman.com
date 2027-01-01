@@ -35,7 +35,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { blockCount } from './loadStages';
 import type { Stages } from './loadStages';
-import { SCAN, STAGE_COUNT, TEXTURE_WIDTH } from './shapes';
+import { HOLD, STAGE_COUNT, TEXTURE_WIDTH } from './shapes';
 import { BLOCK_PARS, FINISH, FLOOR_PARS } from './shaders';
 
 type Uniforms = Record<string, IUniform>;
@@ -70,7 +70,11 @@ type Shot = {
 const SCULPTURE: Shot = { reach: 1.04, lift: 1.7, lookY: 2.55, lookX: 0, shift: 0.21, stacked: 1, raise: 0 };
 const SHOTS: Shot[] = Array.from({ length: STAGE_COUNT }, () => SCULPTURE);
 SHOTS[STAGE_COUNT - 1] = { reach: 1.2, lift: 1.7, lookY: 3.1, lookX: 0.4, shift: 0.06, stacked: 1, raise: 0 };
-/* The scanner and its gear. */
+/* The mark, the help desk, the scanner and its gear, and the deal. */
+SHOTS[0] = { ...SCULPTURE, stacked: 1.3, raise: 0.075 };
+SHOTS[1] = SHOTS[0];
+SHOTS[2] = { ...SCULPTURE, stacked: 1.12, raise: 0.03 };
+SHOTS[4] = { ...SCULPTURE, stacked: 1.24, raise: 0.07 };
 SHOTS[3] = { ...SCULPTURE, stacked: 1.28, raise: 0.08 };
 
 const ORBIT = -0.34;
@@ -86,8 +90,8 @@ const JUMP = 2;
 const TOO_FAR = 1.4;
 /** Share of the way between two stops where a sculpture simply rests. */
 const REST = 0.14;
-/** The scanner rests for longer, since it works through its gear while it does. */
-const restAt = (stop: number) => (stop === 2 ? SCAN.hold : REST);
+/** The help desk, the scanner and the deal rest for longer, since each has something to do while it does. */
+const restAt = (stop: number) => (stop >= 1 && stop <= 3 ? HOLD : REST);
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -211,7 +215,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
   const traits = dataTexture(stages.traits, stages.rows);
   const palette = Array.from({ length: 9 }, () => new Color());
 
-  const grid = compact ? new Vector3(44, 58, 0.6) : new Vector3(100, 70, 0.5);
+  const grid = compact ? new Vector3(44, 76, 0.6) : new Vector3(100, 70, 0.5);
   const uniforms = {
     uFrom: { value: 0 },
     uTo: { value: 1 },
@@ -343,10 +347,13 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     const tall = !sideBySide.matches;
     /* Stacked layouts fit the sculpture to the width, or to just under half the
        height when that is tighter, and lift it above the copy. */
-    const short = height < 600;
+    const short = height < 640;
     const view = 2 * Math.tan((FOV * Math.PI) / 360);
     const base = tall ? Math.max(5.7 / (view * camera.aspect), 5 / (view * (short ? 0.33 : 0.46))) : 13.4;
-    const reach = base * (tall ? shot.stacked : shot.reach * Math.max(1, 1.72 / camera.aspect));
+    /* A short screen is already zoomed out and lifted, so it needs less of each shot's own. */
+    const stacked = short ? 1 + (shot.stacked - 1) * 0.5 : shot.stacked;
+    const raise = short ? shot.raise * 0.2 : shot.raise;
+    const reach = base * (tall ? stacked : shot.reach * Math.max(1, 1.72 / camera.aspect));
     const last = STAGE_COUNT - 1;
     const onLast = (from === last ? 1 - t : 0) + (to === last ? t : 0);
     const lookX = tall ? 3.4 * smooth(clamp01(onLast)) : shot.lookX;
@@ -354,7 +361,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     camera.lookAt(lookX, shot.lookY, 0);
     const offsetX = tall ? 0 : -shot.shift * width;
     /* The last sculpture is the lowest, so it moves up to clear the copy under it. */
-    const offsetY = tall ? height * ((short ? 0.28 + 0.05 * onLast : 0.2 + 0.055 * onLast) + shot.raise) : 0;
+    const offsetY = tall ? height * ((short ? 0.28 + 0.05 * onLast : 0.2 + 0.055 * onLast) + raise) : 0;
     camera.setViewOffset(width, height, offsetX, offsetY, width, height);
     camera.updateMatrixWorld();
     fog.near = reach * 1.02;

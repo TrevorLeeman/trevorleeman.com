@@ -1,4 +1,4 @@
-import { SCAN } from './shapes';
+import { HOLD, SCAN } from './shapes';
 
 const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 
@@ -62,6 +62,12 @@ export const BLOCK_PARS = /* glsl */ `
     return (uFrom == stage ? 1.0 - uMix : 0.0) + (uTo == stage ? uMix : 0.0);
   }
 
+  /* How far through its own business a stop is: 0 as it is built, 1 at rest, 2 as it leaves. */
+  float through(bool leaving) {
+    float since = leaving ? uLocal + step(uLocal, -0.0001) : uLocal - step(0.0001, uLocal);
+    return clamp(1.0 + since * ${(1 / HOLD).toFixed(4)}, 0.0, 2.0);
+  }
+
   void placeBlock() {
     ivec2 cell = ivec2(gl_InstanceID % TEX_W, gl_InstanceID / TEX_W);
     vec4 a = texelFetch(uTargets, cell + ivec2(0, uFrom * uRows), 0);
@@ -84,19 +90,48 @@ export const BLOCK_PARS = /* glsl */ `
     vTint = mix(paint(ta.x), paint(tb.x), t);
     vGlow = trait.y;
 
-    /* Headset microphone and the live end of the pulse. */
-    if (group == 1.0) vGlow += (near(2) + near(8)) * 0.3;
+    /* The mark's cursor and the live end of the pulse. */
+    if (group == 1.0) vGlow += (near(1) + near(8)) * 0.3;
+    /* Help desk: scrolling on from the call solves it, left to right. */
+    float w = near(2);
+    if (w > 0.0) {
+      bool leaving = uFrom == 2;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      float along = (leaving ? a.x : b.x) * 0.05;
+      float solved = smoothstep(1.3 + along, 1.5 + along, through(leaving));
+      if (kind == 13.0) gSize *= mix(1.0, 1.0 - solved, here);
+      else if (kind == 14.0) gSize *= mix(1.0, solved, here);
+      else if (kind == 15.0) vTint = mix(vTint, uPalette[2] * 0.8, solved * here);
+    }
+    /* Deal: the reply answers the question, and then the coins stack up. */
+    w = near(4);
+    if (w > 0.0) {
+      bool leaving = uFrom == 4;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      vec3 home = leaving ? a.xyz : b.xyz;
+      float told = through(leaving);
+      if (kind == 16.0) {
+        float said = smoothstep(0.1, 0.45, told);
+        gSize *= mix(1.0, said, here);
+        pos.y -= (1.0 - said) * 0.3 * here;
+      } else if (kind == 17.0) {
+        float due = 0.4 + (home.x + 3.0) * 0.05 + home.y * 0.1;
+        float paid = smoothstep(due, due + 0.12, told);
+        gSize *= mix(1.0, paid, here);
+        pos.y += (1.0 - paid) * 0.5 * here;
+      }
+    }
     /* Scanner: the scroll turns it from one piece of gear to the next, and the beam follows. */
-    float w = near(3);
+    w = near(3);
     mat3 turned = mat3(1.0);
     if (w > 0.0) {
       bool leaving = uFrom == 3;
       float here = leaving ? 1.0 - t : t;
       float kind = leaving ? ta.w : tb.w;
       vec3 home = leaving ? a.xyz : b.xyz;
-      /* Scroll measured from this stop, on whichever side of it the visitor is. */
-      float since = leaving ? uLocal + step(uLocal, -0.0001) : uLocal - step(0.0001, uLocal);
-      float stop = clamp(1.0 + since * ${(1 / SCAN.hold).toFixed(4)}, 0.0, 2.0);
+      float stop = through(leaving);
       int from = stop < 1.0 ? 0 : 1;
       float k = smoothstep(0.15, 0.85, stop - float(from));
       vec3 aim = mix(AIM[from], AIM[from + 1], k);
@@ -180,7 +215,9 @@ export const FLOOR_PARS = /* glsl */ `
   void placeTile() {
     float col = mod(float(gl_InstanceID), uGrid.x);
     float row = floor(float(gl_InstanceID) / uGrid.x);
-    vec2 at = vec2(col - uGrid.x * 0.5 + 0.5, 14.0 / uGrid.z - row) * uGrid.z;
+    /* Always as deep behind the sculpture; any rows beyond that come toward the camera. */
+    float front = uGrid.y * uGrid.z - 21.0;
+    vec2 at = vec2((col - uGrid.x * 0.5 + 0.5) * uGrid.z, front - row * uGrid.z);
     float r = length(at);
 
     /* Each rebuild sends one low swell outward, at the pace of the scroll. */

@@ -4,7 +4,7 @@
  * shapes.ts, so the order here and the order there must match.
  *
  * Every chapter adds one skill that the next one builds on: listening, building,
- * delivering, measuring, owning a product, scaling with AI, and leading. The last chapter returns
+ * selling, measuring, owning a product, scaling with AI, and leading. The last chapter returns
  * to the first, so change them as a set.
  *
  * Visitors can land on any chapter from the timeline, so each one must also make
@@ -27,9 +27,10 @@ export const chapters: Chapter[] = [
     id: 'story-2016',
     year: '2016',
     place: 'IT Help Desk',
-    title: 'First, I learned to listen.',
+    title: 'It started with a call for help.',
     body: 'I was the first line of IT support at Everett Community College. The problem people describe is rarely the whole problem, and finding the real one is still where I start.',
     skills: ['Troubleshooting', 'User support'],
+    lingers: true,
   },
   {
     id: 'story-2019',
@@ -44,9 +45,10 @@ export const chapters: Chapter[] = [
     id: 'story-2023',
     year: '2023',
     place: 'Software Engineer, M3 USA',
-    title: 'A new homepage in two weeks.',
-    body: 'MDLinx, the M3 USA news site for physicians, needed a new homepage before an industry awards deadline. I built the frontend alone, from scratch, through a late design change, and shipped it on time.',
+    title: 'Products that close deals.',
+    body: 'For MDLinx, a news site for physicians, I spearheaded an interactive chat product that unlocked high six figures in deals, and shipped a quiz on a fixed deadline that protected a six-figure sponsorship.',
     skills: ['TypeScript', 'React', 'Next.js'],
+    lingers: true,
   },
   {
     id: 'story-2024',
@@ -69,7 +71,7 @@ export const chapters: Chapter[] = [
     year: '2026',
     place: 'Medical Matchup',
     title: 'A game that runs without me.',
-    body: 'I built Medical Matchup, a daily medical puzzle game, within a month. An AI agent now drafts each puzzle, an editor approves it, and the number of loyal players has tripled.',
+    body: 'I built Medical Matchup, a daily medical puzzle game, end to end within a month. Loyal players have since tripled, and my AI agent keeps new puzzles coming.',
     skills: ['AI agents', 'UX', 'Next.js'],
   },
   {
@@ -77,7 +79,7 @@ export const chapters: Chapter[] = [
     year: 'Today',
     place: 'Team Lead',
     title: 'Now I lead people and agents.',
-    body: 'I lead the engineers who build MDLinx, a news site for physicians, and the AI agents that work beside them. Both need a real problem and a clear goal.',
+    body: 'I lead the engineers who build MDLinx, a news site for physicians. I moved the team to Claude Code and cut deploys from 47 minutes to 7.',
     skills: ['Leadership', 'AI agents', 'Product sense'],
   },
 ];

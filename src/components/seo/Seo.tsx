@@ -8,11 +8,11 @@ const JOB_TITLE = 'Senior Software Engineer, Team Lead';
 const DEFAULT_TITLE = 'Trevor Leeman | Senior Software Engineer & Team Lead';
 const DEFAULT_DESCRIPTION =
   'Trevor Leeman is a senior software engineer and team lead in Seattle. I design and build MDLinx products for physicians and direct AI agents that ship.';
-const DEFAULT_IMAGE_URL = `${SITE_URL}/og-image.png`;
+const DEFAULT_IMAGE_URL = `${SITE_URL}/og-image.png?v=2`;
 const DEFAULT_IMAGE_ALT =
-  'A heart built from small indigo and green blocks beside the text: Trevor Leeman. I build products for physicians, end to end. Senior Software Engineer, Team Lead.';
+  'The letter T with a glowing green cursor at its foot and a heartbeat across its bar, built from small blocks, beside the text: Trevor Leeman. Ten years ago I worked an IT help desk. Now I lead the team that builds MDLinx.';
 /** When the page's content last changed. Keep public/sitemap.xml on the same date. */
-const LAST_UPDATED = '2026-12-30';
+const LAST_UPDATED = '2027-01-01';
 
 const PERSON_ID = `${SITE_URL}/#person`;
 const WEBSITE_ID = `${SITE_URL}/#website`;
@@ -73,7 +73,10 @@ const personJsonLd: JsonLd = {
     'Kubernetes',
     'Docker',
     'Application security',
-    'Tailwind CSS',
+    'Self-hosting',
+    'Coolify',
+    'Cloudflare',
+    'Stripe',
     'UX design',
     'AI-native development workflows',
     'Agentic coding tools',

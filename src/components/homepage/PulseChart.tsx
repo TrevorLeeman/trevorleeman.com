@@ -7,7 +7,7 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
  * amplitude grows over time. All ambient motion lives in the sc-* classes in
  * globals.css; the geometry is fixed constants and pure arithmetic, so server
  * and client render identical markup. Two scenes share the code: a wide
- * thirteen-beat desktop cut and a taller seven-beat compact cut for phones,
+ * twelve-beat desktop cut and a taller seven-beat compact cut for phones,
  * each rendered by its own instance and swapped with CSS. Labels are sized from the
  * measured viewport scale so they render at a constant on-screen size at any
  * width. On fine pointers the desktop instance adds a crosshair that snaps to
@@ -293,7 +293,7 @@ const buildScene = (config: VariantConfig, viewH: number, pxScale: number) => {
   };
 };
 
-/* Thirteen beats across five years on desktop; the phone cut keeps seven.
+/* Twelve beats across five years on desktop; the phone cut keeps seven.
    Beats are evenly spaced rather than dated: real dates would stack the 2025
    launches on top of each other and leave dead flats between the rest. */
 const CONFIGS: Record<'desktop' | 'compact', VariantConfig> = {
@@ -306,8 +306,7 @@ const CONFIGS: Record<'desktop' | 'compact', VariantConfig> = {
     beats: [
       { label: 'Joined', chip: 'Joined M3 USA · 2022', amp: 0.22, priority: 1 },
       { label: 'Digital Rounds', chip: 'Digital Rounds · 2022', amp: 0.3, priority: 9 },
-      { label: 'SmartestDoc v2', chip: 'SmartestDoc v2 · 2023', amp: 0.36, priority: 7 },
-      { label: 'Homepage', chip: 'Homepage rebuilt in two weeks · 2023', amp: 0.42, priority: 5 },
+      { label: 'SmartestDoc v2', chip: 'SmartestDoc v2 · 2023', amp: 0.38, priority: 5 },
       { label: 'Upgrades', chip: 'Monorepo upgrades · 2023', amp: 0.46, priority: 12 },
       { label: 'Promoted', chip: 'Promoted to Senior · 2024', amp: 0.52, priority: 8 },
       { label: 'First A/B test', chip: 'First A/B test · 2024', amp: 0.56, priority: 4 },
@@ -320,9 +319,9 @@ const CONFIGS: Record<'desktop' | 'compact', VariantConfig> = {
     ],
     yearLinesBetween: [
       [1, 2],
-      [4, 5],
-      [6, 7],
-      [9, 10],
+      [3, 4],
+      [5, 6],
+      [8, 9],
     ],
     years: ['2022', '2023', '2024', '2025', '2026'],
     areaOpacity: 0.14,

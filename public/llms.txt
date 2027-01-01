@@ -8,7 +8,6 @@
 - Automated QA suite (2026): took over the job of an outside testing contract.
 - Security remediation program (2026, ongoing): open security findings fell by roughly 90%.
 - Consent management (2026): led how MDLinx handles reader privacy choices and built the consent banner.
-- Flashpoint (2025): an overlay that brings quizzes, articles, and contributor bios together, taken from concept to production.
 - SmartestDoc sponsored campaigns (2024 to 2025): the first campaign met its contracted delivery targets.
 - Experimentation platform (2024, ongoing): brought A/B testing to MDLinx, and the product team now launches its own tests.
 - Interactive chat product (between 2022 and 2024): unlocked high six figures in deals.

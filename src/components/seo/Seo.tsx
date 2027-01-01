@@ -124,13 +124,6 @@ const projectsJsonLd: JsonLd[] = [
     creator: { '@id': PERSON_ID },
     publisher: { '@id': EMPLOYER_ID },
   },
-  {
-    '@type': 'CreativeWork',
-    name: 'Flashpoint',
-    description: 'An overlay on MDLinx that brings quizzes, articles, and contributor bios together in one place.',
-    creator: { '@id': PERSON_ID },
-    publisher: { '@id': EMPLOYER_ID },
-  },
 ];
 
 const structuredData: JsonLd = {

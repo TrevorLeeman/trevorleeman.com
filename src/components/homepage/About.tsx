@@ -18,7 +18,7 @@ const answers = [
   {
     question: 'What has Trevor built?',
     answer:
-      'Medical Matchup, a daily medical puzzle game, and Flashpoint, an overlay for quizzes and articles. I also built the automated QA suite and A/B testing setup for MDLinx.',
+      'Medical Matchup, a daily medical puzzle game, and an interactive chat product that unlocked high six figures in deals. I also built the automated QA suite and A/B testing setup for MDLinx.',
   },
   {
     question: 'How does Trevor work with AI agents?',

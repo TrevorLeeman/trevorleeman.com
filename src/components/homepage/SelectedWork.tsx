@@ -1,4 +1,4 @@
-import { Fingerprint, Flask, Lightning, ListChecks, Megaphone, PuzzlePiece, ShieldCheck } from 'phosphor-react';
+import { Fingerprint, Flask, ListChecks, Megaphone, PuzzlePiece, ShieldCheck } from 'phosphor-react';
 import type { Icon } from 'phosphor-react';
 import Section from '../ui/Section';
 import Eyebrow from '../ui/Eyebrow';
@@ -51,15 +51,6 @@ const initiatives: Initiative[] = [
     result: 'Led how MDLinx handles reader privacy choices.',
     impact:
       'Consent is easy to get almost right: a reader makes one choice, and every page, analytics tool, and ad has to respect it. I took this on myself, built the consent banner, and gave the small details the attention they need.',
-  },
-  {
-    period: '2025',
-    title: 'Flashpoint',
-    icon: Lightning,
-    result: 'A new content product, from first concept to live.',
-    impact:
-      'An overlay that brings quizzes, articles, Digital Rounds, and contributor bios together anywhere on MDLinx. I owned the whole build, including deep linking, video banners, preview mode, and the analytics layer, through two rounds of acceptance testing with editorial, marketing, data, and client services.',
-    stack: ['Next.js', 'GraphQL', 'Contentful', 'Segment', 'Hotjar', 'Snowflake'],
   },
   {
     period: '2024 · 2025',

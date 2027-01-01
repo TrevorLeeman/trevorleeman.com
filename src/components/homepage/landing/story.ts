@@ -4,7 +4,7 @@
  * shapes.ts, so the order here and the order there must match.
  *
  * Every chapter adds one skill that the next one builds on: listening, building,
- * selling, measuring, owning a product, scaling with AI, and leading. The last chapter returns
+ * selling, measuring, delivering, scaling with AI, and leading. The last chapter returns
  * to the first, so change them as a set.
  *
  * Visitors can land on any chapter from the timeline, so each one must also make
@@ -61,10 +61,11 @@ export const chapters: Chapter[] = [
   {
     id: 'story-2025',
     year: '2025',
-    place: 'Flashpoint',
-    title: 'From first concept to live product.',
-    body: 'Flashpoint puts quizzes, articles, and expert bios in one overlay on MDLinx, a news site for physicians. I took it from concept to production, along with the analytics that show what readers use.',
-    skills: ['Next.js', 'Contentful', 'Segment'],
+    place: 'SmartestDoc',
+    title: 'On target the first time.',
+    body: 'I built the sponsored version of SmartestDoc, the medical quiz on MDLinx, end to end: questions, scheduling, stats, ads, and email. Its first campaign met the delivery targets in the contract.',
+    skills: ['Next.js', 'AWS Lambda', 'Google Ad Manager'],
+    lingers: true,
   },
   {
     id: 'story-2026',

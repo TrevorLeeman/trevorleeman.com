@@ -90,8 +90,8 @@ const JUMP = 2;
 const TOO_FAR = 1.4;
 /** Share of the way between two stops where a sculpture simply rests. */
 const REST = 0.14;
-/** The help desk, the scanner and the deal rest for longer, since each has something to do while it does. */
-const restAt = (stop: number) => (stop >= 1 && stop <= 3 ? HOLD : REST);
+/** The help desk, the scanner, the deal and the campaign rest for longer, since each has something to do while it does. */
+const restAt = (stop: number) => ((stop >= 1 && stop <= 3) || stop === 5 ? HOLD : REST);
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));

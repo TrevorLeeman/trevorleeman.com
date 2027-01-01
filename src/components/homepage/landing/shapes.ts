@@ -548,28 +548,71 @@ const letters: Solid = {
   },
 };
 
-const BOLT = [
-  [0.45, 5.4],
-  [-1.95, 2.55],
-  [-0.2, 2.55],
-  [-0.95, 0.5],
-  [1.95, 3.5],
-  [0.3, 3.5],
-  [1.6, 5.4],
-];
+/** The quiz's question and its answer, the arrow, and the middle of the target. */
+const QUESTION = 19;
+const ANSWERED = 20;
+const ARROW = 21;
+const BULL = 22;
+const QUIZ_CARD = 23;
+const TARGET = [0.35, 3.2];
+const CARD = [-1.95, 1.5];
+/** Which way the arrow came from: a unit vector out of the target. */
+export const INBOUND = [0.66, 0.36, 0.66];
+const ASKED = ['.###.', '#...#', '....#', '...#.', '..#..', '.....', '..#..'];
+const TICK = ['......#', '.....##', '#...##.', '##.##..', '.###...', '..#....'];
 
-const bolt: Solid = {
-  min: [-2.1, 0.4, -0.6],
-  max: [2.1, 5.5, 0.6],
+/** An arrow into the middle of the target: shaft, then three vanes at the tail. */
+const arrow: Voxel[] = (() => {
+  const size = 0.1;
+  const length = 2.5;
+  const at = (along: number, side: number, up: number): [number, number, number] => [
+    TARGET[0] + INBOUND[0] * along + side * INBOUND[2],
+    TARGET[1] + INBOUND[1] * along + up,
+    0.15 + INBOUND[2] * along - side * INBOUND[0],
+  ];
+  const block = (along: number, side: number, up: number, color: number): Voxel => {
+    const [x, y, z] = at(along, side, up);
+    return { x, y, z, size, paint: { color, glow: 0.25, group: ARROW } };
+  };
+  const shaft = Array.from({ length: Math.round(length / 0.07) }, (_, i) => block(i * 0.07, 0, 0, AMBER));
+  const vanes = Array.from({ length: 8 }, (_, i) => i).flatMap(i =>
+    [1, 2, 3]
+      .filter(out => out <= 1 + i / 2)
+      .flatMap(out =>
+        [90, 210, 330].map(turn => {
+          const angle = (turn * Math.PI) / 180;
+          const reach = out * 0.095;
+          return block(length - 0.6 + i * 0.09, Math.cos(angle) * reach, Math.sin(angle) * reach, SIGNAL);
+        }),
+      ),
+  );
+  return [...shaft, ...vanes];
+})();
+
+/** A campaign that hit its targets: the quiz card, and an arrow in the middle of a target on its stand. */
+const campaign: Solid = {
+  min: [-3.1, 0.4, -1.4],
+  max: [2.6, 5.4, 1.5],
   at: (x, y, z) => {
-    if (Math.abs(z) > 0.5) return null;
-    let inside = false;
-    for (let i = 0, j = BOLT.length - 1; i < BOLT.length; j = i, i += 1) {
-      const [ax, ay] = BOLT[i];
-      const [bx, by] = BOLT[j];
-      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+    if (z > 0.95 && z < 1.25 && roundedBox(x - CARD[0], y - CARD[1], 0.92, 0.98, 0.2) < 0)
+      return { color: ACCENT, glow: 0.05, group: QUIZ_CARD, snug: true };
+    const r = Math.hypot(x - TARGET[0], y - TARGET[1]);
+    if (r < 2.05 && Math.abs(z) < 0.2) {
+      const ring = Math.floor(r / 0.41);
+      if (ring === 0) return { color: SIGNAL, glow: 0.3, group: BULL };
+      return { color: ring % 2 ? PAPER : ROSE, snug: true };
     }
-    return inside ? { color: AMBER, glow: 0.1 } : null;
+    const foot = Math.min(
+      segment([x, y, z], [TARGET[0] - 1.0, 2.6, -0.3], [TARGET[0] - 1.45, 0.5, 0.25]),
+      segment([x, y, z], [TARGET[0] + 1.0, 2.6, -0.3], [TARGET[0] + 1.45, 0.5, 0.25]),
+      segment([x, y, z], [TARGET[0], 3.0, -0.35], [TARGET[0], 0.5, -1.25]),
+    );
+    return foot < 0.13 ? { color: ACCENT + 0.3 } : null;
+  },
+  loose: face => {
+    const card = [CARD[0], CARD[1], face(QUIZ_CARD, CARD[0], CARD[1])];
+    const white = (group: number): Paint => ({ color: PAPER, glow: 0.55, group });
+    return [...arrow, ...pixels(ASKED, card, 0.17, white(QUESTION)), ...pixels(TICK, card, 0.17, white(ANSWERED))];
   },
 };
 
@@ -622,7 +665,7 @@ const pulse: Solid = {
   },
 };
 
-const SOLIDS = [mark, helpDesk, scanner, deal, letters, bolt, board, pulse];
+const SOLIDS = [mark, helpDesk, scanner, deal, letters, campaign, board, pulse];
 
 /** Stage 0 is the blocks waiting under the floor, before anything is built. */
 export const STAGE_COUNT = SOLIDS.length + 1;

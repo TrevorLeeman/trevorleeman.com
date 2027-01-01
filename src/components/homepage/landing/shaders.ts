@@ -1,4 +1,4 @@
-import { HOLD, SCAN } from './shapes';
+import { HOLD, INBOUND, SCAN } from './shapes';
 
 const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 
@@ -124,6 +124,24 @@ export const BLOCK_PARS = /* glsl */ `
       }
     }
     /* Scanner: the scroll turns it from one piece of gear to the next, and the beam follows. */
+    /* Campaign: the quiz gets its answer, and the arrow lands. */
+    w = near(6);
+    if (w > 0.0) {
+      bool leaving = uFrom == 6;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      float told = through(leaving);
+      float answered = smoothstep(0.1, 0.35, told);
+      /* It comes in fast and stops dead, as an arrow does. */
+      float flown = clamp((told - 0.35) / 0.5, 0.0, 1.0);
+      flown *= flown;
+      if (kind == 19.0) gSize *= mix(1.0, 1.0 - answered, here);
+      else if (kind == 20.0) gSize *= mix(1.0, answered, here);
+      else if (kind == 21.0) {
+        pos += ${vec3(INBOUND)} * (1.0 - flown) * 2.2 * here;
+        gSize *= mix(1.0, smoothstep(0.0, 0.3, flown), here);
+      } else if (kind == 22.0) vGlow += smoothstep(0.96, 1.0, flown) * 0.5 * here;
+    }
     w = near(3);
     mat3 turned = mat3(1.0);
     if (w > 0.0) {

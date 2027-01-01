@@ -109,7 +109,8 @@ const webPageJsonLd: JsonLd = {
   isPartOf: { '@id': WEBSITE_ID },
   mainEntity: { '@id': PERSON_ID },
   primaryImageOfPage: { '@type': 'ImageObject', url: DEFAULT_IMAGE_URL, width: 1200, height: 630 },
-  dateModified: LAST_UPDATED,
+  // Google reads a profile page's date as invalid without a time and an offset.
+  dateModified: `${LAST_UPDATED}T12:00:00Z`,
 };
 
 const projectsJsonLd: JsonLd[] = [

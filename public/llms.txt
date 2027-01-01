@@ -4,13 +4,14 @@
 
 ## Selected work at MDLinx
 
-- Medical Matchup (2026): a daily medical puzzle game, built end to end and in production within a month. An AI agent drafts each puzzle and an editor approves it. Its group of loyal players has tripled.
+- Medical Matchup (2026): a daily medical puzzle game, built end to end and in production within a month. Its group of loyal players has tripled, and two new ad units monetize it.
 - Automated QA suite (2026): took over the job of an outside testing contract.
 - Security remediation program (2026, ongoing): open security findings fell by roughly 90%.
 - Consent management (2026): led how MDLinx handles reader privacy choices and built the consent banner.
-- Flashpoint (2025): an overlay that brings quizzes, articles, and contributor bios together, taken from concept to production.
 - SmartestDoc sponsored campaigns (2024 to 2025): the first campaign met its contracted delivery targets.
 - Experimentation platform (2024, ongoing): brought A/B testing to MDLinx, and the product team now launches its own tests.
+- Claude Code rollout: wrote the budget proposal, showed leadership a prototype, and moved the team over. Reworked prompts cut content generation time in half.
+- Interactive chat product (between 2022 and 2024): unlocked high six figures in deals.
 
 ## Career
 
@@ -21,7 +22,7 @@
 
 ## Skills
 
-TypeScript, React, Next.js, Node.js, GraphQL, Django, PostgreSQL, Contentful, AWS, Google Cloud, Docker, Kubernetes, Terraform, Playwright, Claude Code, AI agents, A/B testing, product design, UX design.
+TypeScript, Python, React, Next.js, Node.js, NestJS, GraphQL, Django, Three.js, PostgreSQL, Contentful, AWS, Google Cloud, Docker, Coolify, Traefik, Cloudflare, Kubernetes, Terraform, Stripe, GitHub Actions, Sentry, Playwright, Vitest, Claude Code, self-hosting, AI agents, A/B testing, product design, UX design.
 
 ## Links
 

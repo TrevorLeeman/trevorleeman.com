@@ -1,6 +1,6 @@
 # LinkedIn banner
 
-A heartbeat starts behind the profile photo, each beat bigger than the last, and builds the block heart from the landing page. Nothing here is part of the site's build.
+A heartbeat starts behind the profile photo, each beat bigger than the last, and builds the block heart that stood on the landing page until January 2027, when the T mark took its place. Nothing here is part of the site's build.
 
 ![The banner with the profile photo in place](preview.png)
 

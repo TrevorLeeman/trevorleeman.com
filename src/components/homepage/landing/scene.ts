@@ -35,7 +35,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { blockCount } from './loadStages';
 import type { Stages } from './loadStages';
-import { SCAN, STAGE_COUNT, TEXTURE_WIDTH } from './shapes';
+import { HOLD, STAGE_COUNT, TEXTURE_WIDTH } from './shapes';
 import { BLOCK_PARS, FINISH, FLOOR_PARS } from './shaders';
 
 type Uniforms = Record<string, IUniform>;
@@ -69,8 +69,15 @@ type Shot = {
 
 const SCULPTURE: Shot = { reach: 1.04, lift: 1.7, lookY: 2.55, lookX: 0, shift: 0.21, stacked: 1, raise: 0 };
 const SHOTS: Shot[] = Array.from({ length: STAGE_COUNT }, () => SCULPTURE);
-SHOTS[STAGE_COUNT - 1] = { reach: 1.2, lift: 1.7, lookY: 3.1, lookX: 0.4, shift: 0.06, stacked: 1, raise: 0 };
-/* The scanner and its gear. */
+/* The mark, the help desk, the scanner and its gear, the deal, the seesaw, the pitch, the puzzle and the parade. */
+SHOTS[0] = { ...SCULPTURE, stacked: 1.3, raise: 0.075 };
+SHOTS[1] = SHOTS[0];
+SHOTS[2] = { ...SCULPTURE, stacked: 1.12, raise: 0.03 };
+SHOTS[4] = { ...SCULPTURE, stacked: 1.24, raise: 0.07 };
+SHOTS[5] = { ...SCULPTURE, stacked: 1.16, raise: 0.05 };
+SHOTS[6] = { ...SCULPTURE, stacked: 1.34, raise: 0.06 };
+SHOTS[7] = { ...SCULPTURE, stacked: 1.18, raise: 0.05 };
+SHOTS[8] = { ...SCULPTURE, stacked: 1.3, raise: 0.08 };
 SHOTS[3] = { ...SCULPTURE, stacked: 1.28, raise: 0.08 };
 
 const ORBIT = -0.34;
@@ -86,8 +93,12 @@ const JUMP = 2;
 const TOO_FAR = 1.4;
 /** Share of the way between two stops where a sculpture simply rests. */
 const REST = 0.14;
-/** The scanner rests for longer, since it works through its gear while it does. */
-const restAt = (stop: number) => (stop === 2 ? SCAN.hold : REST);
+/** Every chapter rests for longer than the landing, since each has something to do while it does. */
+const restAt = (stop: number) => (stop === 0 ? REST : HOLD);
+
+/** The most hops a second, and how many the scroll from one chapter to the next is worth. */
+const MAX_CADENCE = 2;
+const HOPS_PER_STOP = 12;
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -209,14 +220,15 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
   const targets = dataTexture(stages.targets, stages.rows);
   const traits = dataTexture(stages.traits, stages.rows);
-  const palette = Array.from({ length: 9 }, () => new Color());
+  const palette = Array.from({ length: 19 }, () => new Color());
 
-  const grid = compact ? new Vector3(44, 58, 0.6) : new Vector3(100, 70, 0.5);
+  const grid = compact ? new Vector3(44, 76, 0.6) : new Vector3(100, 70, 0.5);
   const uniforms = {
     uFrom: { value: 0 },
     uTo: { value: 1 },
     uMix: { value: 0 },
     uLocal: { value: 0 },
+    uHop: { value: new Vector2(0, 0) },
     uShock: { value: new Vector3(0, 0, -1) },
     uPalette: { value: palette },
     uTargets: { value: targets },
@@ -305,6 +317,11 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     palette[6].set(dark ? 0x38bdf8 : 0x0ea5e9);
     palette[7].set(dark ? 0xdbe4f3 : 0xf8fafc);
     palette[8].set(0x0b1120);
+    /* Skin, hair and clothes, which are the same in both themes but for the darkest. */
+    const ink = dark ? [0x2a2230, 0x2f4280, 0x454d60] : [0x1d1820, 0x22305c, 0x343b4a];
+    [0xe3a684, 0xc08a62, 0x7a482f, 0x5b3520, ink[0], 0xb4b8c2, ink[1], 0xd9532b, 0x4a6bb5, ink[2]].forEach((color, i) =>
+      palette[9 + i].set(color),
+    );
 
     environment?.dispose();
     const { room, dispose } = buildRoom(dark);
@@ -343,18 +360,17 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     const tall = !sideBySide.matches;
     /* Stacked layouts fit the sculpture to the width, or to just under half the
        height when that is tighter, and lift it above the copy. */
-    const short = height < 600;
+    const short = height < 640;
     const view = 2 * Math.tan((FOV * Math.PI) / 360);
     const base = tall ? Math.max(5.7 / (view * camera.aspect), 5 / (view * (short ? 0.33 : 0.46))) : 13.4;
-    const reach = base * (tall ? shot.stacked : shot.reach * Math.max(1, 1.72 / camera.aspect));
-    const last = STAGE_COUNT - 1;
-    const onLast = (from === last ? 1 - t : 0) + (to === last ? t : 0);
-    const lookX = tall ? 3.4 * smooth(clamp01(onLast)) : shot.lookX;
-    camera.position.set(lookX + Math.sin(ORBIT) * reach, shot.lookY + shot.lift, Math.cos(ORBIT) * reach);
-    camera.lookAt(lookX, shot.lookY, 0);
+    /* A short screen is already zoomed out and lifted, so it needs less of each shot's own. */
+    const stacked = short ? 1 + (shot.stacked - 1) * 0.5 : shot.stacked;
+    const raise = short ? shot.raise * 0.2 : shot.raise;
+    const reach = base * (tall ? stacked : shot.reach * Math.max(1, 1.72 / camera.aspect));
+    camera.position.set(shot.lookX + Math.sin(ORBIT) * reach, shot.lookY + shot.lift, Math.cos(ORBIT) * reach);
+    camera.lookAt(shot.lookX, shot.lookY, 0);
     const offsetX = tall ? 0 : -shot.shift * width;
-    /* The last sculpture is the lowest, so it moves up to clear the copy under it. */
-    const offsetY = tall ? height * ((short ? 0.28 + 0.05 * onLast : 0.2 + 0.055 * onLast) + shot.raise) : 0;
+    const offsetY = tall ? height * ((short ? 0.28 : 0.2) + raise) : 0;
     camera.setViewOffset(width, height, offsetX, offsetY, width, height);
     camera.updateMatrixWorld();
     fog.near = reach * 1.02;
@@ -454,6 +470,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
      mouse wheel and a trackpad feel the same. */
   const lastStop = STAGE_COUNT - 2;
   let at = Math.min(lastStop, getPosition());
+  let before = at;
   let speed = 0;
   let wanted = at;
   let intro = still || at > 0.02 ? 1 : 0;
@@ -506,6 +523,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
       show(jump.from + 1, jump.to + 1, clamp01(jump.age), 0);
       if (jump.age < 1) return true;
       at = jump.to;
+      before = at;
       speed = 0;
       jump = null;
       return true;
@@ -524,6 +542,19 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     return moving;
   };
 
+  /* Hops follow the scroll up to a comfortable pace and never beyond it, however
+     fast it goes. They settle when it stops, so nobody is left in mid-air. */
+  const keepBeat = (dt: number) => {
+    const hop = uniforms.uHop.value;
+    const pace = Math.min(MAX_CADENCE, (Math.abs(at - before) * HOPS_PER_STOP) / dt);
+    before = at;
+    hop.x = (hop.x + pace * dt) % 1;
+    hop.y += (Math.min(1, (pace / MAX_CADENCE) * 1.5) - hop.y) * (1 - Math.exp(-dt * 7));
+    if (hop.y > 0.004) return true;
+    hop.y = 0;
+    return false;
+  };
+
   /* Frames are drawn while something is moving and not otherwise. */
   const tick = (now: number) => {
     const raw = last ? (now - last) / 1000 : 1 / 60;
@@ -540,6 +571,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
     if (raw < 0.25) watchPace(raw);
     let busy = advance(dt);
+    if (keepBeat(dt)) busy = true;
     if (followPointer(dt)) busy = true;
     const shock = uniforms.uShock.value;
     if (shock.z >= 0) {

@@ -9,7 +9,11 @@ const Header = () => (
         href="/#top"
         className="flex items-center gap-2 font-mono text-xs text-ink transition-colors hover:text-accent xs:gap-2.5 xs:text-sm"
       >
-        <span aria-hidden="true" className="sc-heartbeat h-1.5 w-1.5 rounded-full bg-signal" />
+        {/* The mark from public/icon.svg. */}
+        <svg aria-hidden="true" viewBox="4 6 24 20" className="h-3.5 w-auto shrink-0">
+          <path fill="currentColor" d="M4 6h17v5h-6v15h-5V11H4z" />
+          <path className="sc-heartbeat fill-signal" d="M17 21.7h11V26H17z" />
+        </svg>
         trevor.leeman
       </Link>
       <div className="flex items-center gap-1 sm:gap-3">

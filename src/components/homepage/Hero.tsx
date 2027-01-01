@@ -10,15 +10,11 @@ import { chapters } from './landing/story';
 import { useStory } from './landing/useStory';
 import { LINKEDIN_URL } from '../../lib/links';
 
-/** Scroll distance from one chapter to the next, in svh, and the same beside a chapter that lingers. */
-const STEP = 90;
-const LONG_STEP = 104;
+/** Scroll distance from one chapter to the next, in svh. */
+const STEP = 110;
 
 /** How far down the track each chapter settles, in svh. */
-const STOPS = chapters.reduce<number[]>((stops, chapter, i) => {
-  const long = chapter.lingers || chapters[i - 1]?.lingers;
-  return [...stops, (stops[i - 1] ?? 0) + (long ? LONG_STEP : STEP)];
-}, []);
+const STOPS = chapters.map((_, i) => (i + 1) * STEP);
 
 /**
  * One panel of copy. On stage, every panel shares the same spot and only the
@@ -76,7 +72,7 @@ const Hero = () => {
         )}
 
         <div className={flat ? '' : 'pointer-events-none relative flex h-[calc(100svh-4rem)] flex-col'}>
-          <div className={flat ? '' : 'grid min-h-0 flex-1 pt-6'}>
+          <div className={flat ? '' : 'grid min-h-0 flex-1 pt-6 squat:pt-3'}>
             <Copy up={shown === 0} near={active <= 1} flat={flat}>
               <div className="rise-eyebrow">
                 <Eyebrow>
@@ -87,23 +83,23 @@ const Hero = () => {
 
               <h1
                 id="hero-title"
-                className="rise-name mt-3 font-display text-[clamp(3.25rem,min(10vw,19svh),10.5rem)] font-bold leading-[0.88] tracking-tighter text-ink sm:mt-5"
+                className="rise-name mt-3 font-display text-[clamp(3.25rem,min(10vw,19svh),10.5rem)] font-bold leading-[0.88] tracking-tighter text-ink sm:mt-5 squat:!mt-2 squat:!text-5xl"
               >
                 Trevor
                 <br />
                 Leeman
               </h1>
 
-              <p className="rise-line mt-4 max-w-[22ch] font-display text-xl font-medium leading-snug text-ink [text-wrap:balance] sm:mt-6 sm:text-3xl 2xl:text-4xl">
-                I build products for physicians, end to end.
-              </p>
-
-              <p className="rise-body mt-3 max-w-[44ch] text-base leading-relaxed [text-wrap:balance] sm:text-lg 2xl:text-xl">
+              <p className="rise-line mt-4 max-w-[25ch] font-display text-xl font-medium leading-snug text-ink [text-wrap:balance] sm:mt-6 sm:text-3xl 2xl:text-4xl squat:!mt-3 squat:!max-w-[42ch] squat:!text-base">
                 Ten years ago I worked an IT help desk. Now I lead the team that builds MDLinx.
               </p>
 
+              <p className="rise-body mt-3 squat:hidden max-w-[44ch] [@media(max-width:639px)_and_(max-height:760px)]:hidden text-base leading-relaxed [text-wrap:balance] sm:text-lg 2xl:text-xl">
+                I build products for physicians end to end, and direct AI agents that prove their work.
+              </p>
+
               <div
-                className={`rise-frame mt-5 flex flex-wrap items-center gap-3 sm:mt-7 ${
+                className={`rise-frame mt-5 flex flex-wrap items-center gap-3 sm:mt-7 squat:!mt-3 ${
                   shown === 0 || flat ? '' : 'invisible'
                 }`}
               >
@@ -133,17 +129,17 @@ const Hero = () => {
                   <Eyebrow>
                     {chapter.year} · {chapter.place}
                   </Eyebrow>
-                  <h2 className="mt-3 font-display text-3xl font-bold leading-[1.05] tracking-tight text-ink [text-wrap:balance] wide:max-w-[9.25em] sm:mt-5 sm:text-5xl xl:text-6xl 2xl:text-7xl">
+                  <h2 className="mt-3 font-display text-3xl font-bold leading-[1.05] tracking-tight text-ink [text-wrap:balance] wide:max-w-[9.25em] sm:mt-5 sm:text-5xl xl:text-6xl 2xl:text-7xl squat:!mt-1 squat:!text-2xl">
                     {chapter.title}
                   </h2>
-                  <p className="mt-3 max-w-[46ch] text-base leading-relaxed [text-wrap:balance] wide:max-w-[38ch] sm:mt-5 sm:text-lg 2xl:text-xl">
+                  <p className="mt-3 max-w-[46ch] text-base leading-relaxed [text-wrap:balance] wide:max-w-[38ch] sm:mt-5 sm:text-lg 2xl:text-xl squat:!mt-2 squat:!text-sm">
                     {chapter.body}
                   </p>
-                  <p className="mt-3 font-mono text-[0.7rem] uppercase leading-relaxed tracking-label text-muted sm:mt-5 [@media(max-width:639px)_and_(max-height:700px)]:hidden">
+                  <p className="mt-3 font-mono text-[0.7rem] uppercase leading-relaxed tracking-label text-muted sm:mt-5 squat:hidden [@media(max-width:639px)_and_(max-height:700px)]:hidden">
                     {chapter.skills.join(' · ')}
                   </p>
                   {index === chapters.length - 1 && (
-                    <div className={`mt-5 sm:mt-7 ${shown === index + 1 || flat ? '' : 'invisible'}`}>
+                    <div className={`mt-5 sm:mt-7 squat:!mt-2 ${shown === index + 1 || flat ? '' : 'invisible'}`}>
                       <ButtonLink href="/#work">
                         See the work
                         <ArrowDown size={14} weight="bold" aria-hidden="true" />

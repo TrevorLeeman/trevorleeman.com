@@ -41,8 +41,8 @@ export const chapters: Chapter[] = [
     id: 'story-2023',
     year: '2023',
     place: 'Software Engineer, M3 USA',
-    title: 'Products that close deals.',
-    body: 'For MDLinx, a news site for physicians, I spearheaded an interactive chat product that unlocked high six figures in deals. I also shipped a medical quiz on a fixed deadline, which protected a pre-sold sponsorship.',
+    title: 'The chat that closed the deal.',
+    body: 'I spearheaded an interactive chat product for MDLinx, a news site for physicians, and it unlocked high six figures in deals. I also shipped a medical quiz on a fixed deadline, which protected a pre-sold sponsorship.',
     skills: ['TypeScript', 'React', 'Next.js'],
   },
   {

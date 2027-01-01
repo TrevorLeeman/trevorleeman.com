@@ -493,55 +493,6 @@ const scanner: Solid = {
   ],
 };
 
-/** The reply, which arrives after the question, and the coins that arrive after the reply. */
-const REPLY = 16;
-const COINS = 17;
-const ASK = [-1.05, 4.35];
-const ANSWER = [1.2, 2.92];
-const DOLLAR = ['...#...', '.#####.', '#..#..#', '#..#...', '.#####.', '...#..#', '#..#..#', '.#####.', '...#...'];
-
-/** A conversation that ends in a deal. Six stacks of coins, for the six figures. */
-const deal: Solid = {
-  min: [-3.1, 0.4, -0.9],
-  max: [3.1, 5.4, 1.5],
-  at: (x, y, z) => {
-    if (Math.abs(z) < 0.24) {
-      const tail = y > 3.0 && y < 3.6 && x > -2.6 && x < -2.6 + (y - 3.0) * 1.1;
-      if (roundedBox(x - ASK[0], y - ASK[1], 1.85, 0.85, 0.34) < 0 || tail) return { color: ACCENT };
-    }
-    if (z > 0.3 && z < 0.72) {
-      const tail = y > 1.55 && y < 2.3 && x < 2.7 && x > 2.7 - (y - 1.55) * 0.95;
-      if (roundedBox(x - ANSWER[0], y - ANSWER[1], 1.6, 0.86, 0.34) < 0 || tail)
-        return { color: SIGNAL, glow: 0.12, group: REPLY, snug: true };
-    }
-    const stack = Math.floor((x + 2.94) / 0.9);
-    if (stack < 0 || stack > 5) return null;
-    const coin = Math.floor((y - 0.5) / 0.21);
-    if (coin < 0 || coin > stack) return null;
-    const r = Math.hypot(x + 2.94 - 0.45 - stack * 0.9, z - 1.12);
-    return r < 0.4 ? { color: AMBER + (coin % 2 ? 0.34 : 0), glow: 0.1, group: COINS } : null;
-  },
-  loose: face => {
-    const ask = face(0, ASK[0], ASK[1]);
-    return [
-      ...[26, 30, 17].flatMap((length, row) =>
-        Array.from({ length }, (_, i) => ({
-          x: ASK[0] - 1.42 + i * 0.098,
-          y: ASK[1] + 0.42 - row * 0.42,
-          z: ask,
-          size: 0.1,
-          paint: { color: PAPER, glow: 0.4 },
-        })),
-      ),
-      ...pixels(DOLLAR, [...ANSWER, face(REPLY, ANSWER[0], ANSWER[1])], 0.145, {
-        color: PAPER,
-        glow: 0.6,
-        group: REPLY,
-      }),
-    ];
-  },
-};
-
 /** Coral, for robots: halfway from amber to rose. */
 const CORAL = AMBER + 0.55;
 
@@ -802,6 +753,163 @@ const STRIDE: Point[][] = [
   [LEFT, [-0.54, 0.88, 0.1], [-0.5, 0.72, 0.36]],
   [RIGHT, [0.56, 0.9, -0.08], [0.56, 0.62, -0.1]],
 ];
+
+/**
+ * The deal. A phone running the chat product talks to a client, who takes a
+ * moment, types back "DEAL!", and shakes on it. Six stacks of coins drop in, for
+ * the six figures. The shader times every part, so both sides share these numbers.
+ */
+export const DEAL = {
+  /** The middle of each message: two from the phone, then the typing dots and the client's answer. */
+  messages: [
+    [-2.28, 3.5, 0.3],
+    [-1.98, 2.72, 0.3],
+    [-1.05, 1.94, 0.3],
+    [-1.58, 1.94, 0.3],
+  ],
+  /** How far the phone's arm slides out. */
+  arm: 1,
+  /** The stacks: the left edge, the width each takes, and how deep they stand. */
+  stacks: [-3.12, 0.63, 1.25],
+  coin: 0.108,
+  /** Coins in the first stack. Each one after it has one more. */
+  fewest: 3,
+};
+const CHAT = 31;
+const CHAT_ARM = 32;
+const MESSAGE = 33;
+const CLIENT = 40;
+const DOUBT = 41;
+const SHAKE = 42;
+const UNSURE = 43;
+const PLEASED = 44;
+const COINS = 50;
+const CHAT_X = -1.75;
+const HANDS: Point = [0.28, 2.0, 0.24];
+/** Half the width of each message, and its color: the phone's, and the client's. */
+const BUBBLES = [
+  [0.56, ACCENT],
+  [0.86, ACCENT],
+  [0.47, SIGNAL],
+  [0.86, SIGNAL],
+];
+const WORDS = [
+  ['#.#.###.#', '#.#..#..#', '###..#..#', '#.#..#...', '#.#.###.#'],
+  ['##..###.###.#...###', '#.#.#...#.#.#.....#', '#.#.##..###.#....##', '#.#.#...#.#.#......', '##..###.#.#.###..#.'],
+  ['##.##.##', '##.##.##'],
+  ['##..###.###.#...#', '#.#.#...#.#.#...#', '#.#.##..###.#...#', '#.#.#...#.#.#....', '##..###.#.#.###.#'],
+];
+
+/** The client, in a suit, with a briefcase. */
+const BUYER: Person = {
+  x: 1.9,
+  z: 0.2,
+  s: 1.58,
+  color: DENIM,
+  skin: SKIN_TAN,
+  hair: BLACK,
+  style: 'short',
+  brows: BLACK,
+  legs: NAVY,
+  group: CLIENT,
+  front: [
+    [['##.##', '##.##', '##.##', '.#.#.', '.#.#.', '.....'], PAPER],
+    [['..#..', '..#..', '..#..', '..#..', '..#..', '..#..'], ROSE],
+  ],
+  arms: [[RIGHT, [0.56, 0.9, 0.02], [0.6, 0.66, 0.12]]],
+};
+const HAND_AT = [HANDS[0] + 0.3 - BUYER.x, HANDS[1] - 0.5, HANDS[2] - BUYER.z].map(v => v / BUYER.s) as Point;
+
+/** One sleeve and its hand, for an arm that comes and goes by itself. */
+const sleeve = (c: Person, [x, y, z]: Point, points: Point[], group: number): Paint | null => {
+  const p = [(x - c.x) / c.s, (y - 0.5) / c.s, (z - c.z) / c.s];
+  const hand = points[points.length - 1];
+  if (
+    segment(
+      p,
+      hand,
+      hand.map(v => v + 0.0001),
+    ) < 0.15
+  )
+    return { color: c.skin, group };
+  return polyline(p, points) < 0.105 ? { color: c.color, group } : null;
+};
+
+const chatPhone = (x: number, y: number, z: number): Paint | null => {
+  const [u, v] = [x - CHAT_X, y - 2.92];
+  for (let i = 0; i < BUBBLES.length; i += 1) {
+    if (i === 2) continue;
+    const [mx, my] = DEAL.messages[i];
+    const [half, color] = BUBBLES[i];
+    if (z > 0.22 && z < 0.4 && roundedBox(x - mx, y - my, half, 0.3, 0.12) < 0)
+      return { color, glow: 0.12, group: MESSAGE + i, snug: true };
+  }
+  if (Math.abs(z) < 0.24 && roundedBox(u, v, 1.38, 2.16, 0.26) < 0) {
+    const screen = roundedBox(u, v, 1.22, 1.96, 0.14) < 0;
+    return { color: screen && z > 0.08 ? PRINT : INK, group: CHAT };
+  }
+  if (Math.abs(Math.abs(u) - 0.6) < 0.2 && y > 0.5 && y < 0.8 && Math.abs(z) < 0.3)
+    return { color: SHADE, group: CHAT };
+  if (segment([x, y, z], HANDS, [HANDS[0] - 0.1, HANDS[1], HANDS[2]]) < 0.24) return { color: PAPER, group: CHAT_ARM };
+  return segment([x, y, z], [-0.6, 2.0, 0], HANDS) < 0.15 ? { color: ACCENT, group: CHAT_ARM } : null;
+};
+
+const briefcase = (x: number, y: number, z: number): Paint | null => {
+  const u = Math.abs(x - 2.86);
+  if (Math.abs(z - 0.4) > 0.17) return null;
+  if (u < 0.46 && y > 0.74 && y < 1.36) return { color: Math.abs(y - 1.1) < 0.05 ? AMBER : BROWN, group: CLIENT };
+  return u < 0.18 && y >= 1.36 && y < 1.46 ? { color: BROWN, group: CLIENT } : null;
+};
+
+const deal: Solid = {
+  min: [-3.2, 0.4, -0.7],
+  max: [3.4, 5.3, 1.3],
+  at: (x, y, z) =>
+    chatPhone(x, y, z) ??
+    sleeve(BUYER, [x, y, z], [LEFT, [-0.56, 0.84, 0.24], [-0.14, 1.28, 0.48]], DOUBT) ??
+    sleeve(BUYER, [x, y, z], [LEFT, [-0.66, 0.96, 0.06], HAND_AT], SHAKE) ??
+    briefcase(x, y, z) ??
+    person(BUYER, x, y, z),
+  loose: face => {
+    const glass = face(CHAT, CHAT_X, 4.4);
+    const dots = DEAL.messages[2];
+    return [
+      /* The phone's face, at the top of the chat. */
+      ...[-0.3, 0.3].flatMap(dx => [
+        { x: CHAT_X + dx, y: 4.52, z: glass, size: 0.32, paint: { color: PAPER, glow: 0.3, group: CHAT } },
+        { x: CHAT_X + dx + 0.06, y: 4.5, z: glass + 0.12, size: 0.15, paint: { color: PRINT, group: CHAT } },
+      ]),
+      ...pixels(['#.....#', '.#####.'], [CHAT_X, 4.17, glass], 0.08, { color: PAPER, glow: 0.5, group: CHAT }),
+      ...pixels(['.#######.', '#########', '#########', '.#######.'], [dots[0], dots[1], glass], 0.11, {
+        color: SIGNAL,
+        glow: 0.12,
+        group: MESSAGE + 2,
+      }),
+      ...WORDS.flatMap((rows, i) => {
+        const [x, y] = DEAL.messages[i];
+        const front = i === 2 ? glass + 0.07 : face(MESSAGE + i, x, y);
+        return pixels(rows, [x, y, front], 0.08, { color: PAPER, glow: 0.6, group: MESSAGE + i });
+      }),
+      ...features(BUYER, face),
+      ...unsure(BUYER, face, UNSURE),
+      ...browsOf(BUYER, face, ['.##.##.', '#.....#'], PLEASED),
+      ...draw(BUYER, face, ['#...#', '#####', '.###.'], [0, HEAD - 0.25], 0.058, PAPER, PLEASED),
+      ...Array.from({ length: 6 }, (_, stack) =>
+        Array.from({ length: stack + DEAL.fewest }, (__, coin) =>
+          keys(5, 5, DEAL.coin)
+            .filter(([i, j]) => Math.hypot(i, j) < DEAL.coin * 2.3)
+            .map(([i, j]) => ({
+              x: DEAL.stacks[0] + (stack + 0.5) * DEAL.stacks[1] + i,
+              y: 0.5 + (coin + 0.5) * DEAL.coin,
+              z: DEAL.stacks[2] + j,
+              size: DEAL.coin * 0.97,
+              paint: { color: AMBER + (coin % 2 ? 0.34 : 0), glow: 0.1, group: COINS },
+            })),
+        ).flat(),
+      ).flat(),
+    ];
+  },
+};
 
 /**
  * The seesaw. A and B sit at either end until readers pile up on B's side. The

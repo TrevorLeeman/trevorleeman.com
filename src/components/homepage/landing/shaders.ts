@@ -1,4 +1,4 @@
-import { HOLD, LIFT, SCAN, SEESAW, TILE_MOVES } from './shapes';
+import { DEAL, HOLD, LIFT, SCAN, SEESAW, TILE_MOVES } from './shapes';
 
 const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 
@@ -49,6 +49,9 @@ export const BLOCK_PARS = /* glsl */ `
 
   /* Where each puzzle tile slides to, and when its group goes. */
   const vec3 MOVES[16] = vec3[16](${TILE_MOVES.map(vec3).join(', ')});
+
+  /* The middle of each message in the chat. */
+  const vec3 SAID[4] = vec3[4](${DEAL.messages.map(vec3).join(', ')});
 
   const vec3 RADIO = ${vec3(SCAN.radio)};
   const vec3 LAPTOP = ${vec3(SCAN.laptop)};
@@ -113,24 +116,46 @@ export const BLOCK_PARS = /* glsl */ `
       else if (kind == 14.0) gSize *= mix(1.0, solved, here);
       else if (kind == 15.0) vTint = mix(vTint, uPalette[2] * 0.8, solved * here);
     }
-    /* Deal: the reply answers the question, and then the coins stack up. */
+    /* Deal: the chat makes an offer, the client says yes, they shake, and the coins drop in. */
     w = near(4);
     if (w > 0.0) {
       bool leaving = uFrom == 4;
       float here = leaving ? 1.0 - t : t;
       float kind = leaving ? ta.w : tb.w;
       vec3 home = leaving ? a.xyz : b.xyz;
+      vec3 to = home;
       float told = through(leaving);
-      if (kind == 16.0) {
-        float said = smoothstep(0.1, 0.45, told);
-        gSize *= mix(1.0, said, here);
-        pos.y -= (1.0 - said) * 0.3 * here;
-      } else if (kind == 17.0) {
-        float due = 0.4 + (home.x + 3.0) * 0.05 + home.y * 0.1;
-        float paid = smoothstep(due, due + 0.12, told);
-        gSize *= mix(1.0, paid, here);
-        pos.y += (1.0 - paid) * 0.5 * here;
+      float agreed = smoothstep(0.43, 0.5, told);
+      float shake = smoothstep(0.5, 0.62, told);
+      float pump = hop(0.0) * 0.14 * shake;
+      float size = 1.0;
+      if (kind == 32.0) {
+        to += vec3((shake - 1.0) * ${DEAL.arm.toFixed(2)}, pump, 0.0);
+        size = smoothstep(0.0, 0.1, shake);
+      } else if (kind > 32.5 && kind < 36.5) {
+        int i = int(kind) - 33;
+        float due = i == 0 ? 0.04 : i == 1 ? 0.16 : i == 2 ? 0.27 : 0.42;
+        size = smoothstep(due, due + 0.06, told);
+        if (i == 2) size *= 1.0 - smoothstep(0.38, 0.42, told);
+        to = mix(SAID[i], home, size);
       }
+      else if (kind == 41.0) size = 1.0 - smoothstep(0.5, 0.54, told);
+      else if (kind == 42.0) {
+        size = smoothstep(0.5, 0.54, told);
+        to.y += pump;
+      }
+      else if (kind == 43.0) size = 1.0 - agreed;
+      else if (kind == 44.0) size = agreed;
+      else if (kind == 50.0) {
+        float stack = floor((home.x - (${DEAL.stacks[0].toFixed(4)})) / ${DEAL.stacks[1].toFixed(4)});
+        float coin = floor((home.y - 0.5) / ${DEAL.coin.toFixed(4)});
+        float before = stack * (stack - 1.0) * 0.5 + stack * ${DEAL.fewest.toFixed(1)};
+        float landed = clamp((told - 0.62 - (before + coin) * 0.0085) / 0.07, 0.0, 1.0);
+        to.y += (1.0 - landed * landed) * 1.1;
+        size = smoothstep(0.0, 0.3, landed);
+      }
+      gSize *= mix(1.0, size, here);
+      pos += (to - home) * here;
     }
     /* Scanner: the scroll turns it from one piece of gear to the next, and the beam follows. */
     mat3 turned = mat3(1.0);

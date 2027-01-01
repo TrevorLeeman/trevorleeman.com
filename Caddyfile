@@ -39,7 +39,10 @@
 
 	file_server
 
+	# While a deploy swaps over, the old copy is still asked for the new files. Cloudflare must not
+	# keep that answer, or a file stays missing for a year.
 	handle_errors {
+		header Cache-Control "no-store"
 		rewrite * /404.html
 		file_server
 	}

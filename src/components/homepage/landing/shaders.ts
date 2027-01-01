@@ -10,14 +10,14 @@ const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 const SHARED = /* glsl */ `
   uniform float uMix;       /* 0 to 1 between two sculptures */
   uniform vec3 uShock;      /* x, z, seconds since the click */
-  uniform vec3 uPalette[9];
+  uniform vec3 uPalette[18];
   varying vec3 vTint;
   varying float vGlow;
 
   float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
   vec3 paint(float index) {
     int low = int(floor(index));
-    return mix(uPalette[low], uPalette[min(low + 1, 8)], fract(index));
+    return mix(uPalette[low], uPalette[min(low + 1, 17)], fract(index));
   }
   float ring(float dist) {
     float edge = (dist - uShock.z * 4.2) * 0.8;
@@ -173,7 +173,7 @@ export const BLOCK_PARS = /* glsl */ `
         if (part == 4.0 || part == 6.0) gSize *= mix(1.0, 1.0 - won, here);
         if (part == 5.0 || part == 7.0) gSize *= mix(1.0, won, here);
         /* A hop for joy, and a few more for as long as the scroll goes on. */
-        pos.y += abs(sin(max(told - due, 0.0) * 14.0)) * 0.2 * step(due, told) * here;
+        pos.y += abs(sin(max(told - due, 0.0) * (11.0 + who * 2.0))) * (0.24 - who * 0.03) * step(due, told) * here;
       }
     }
     w = near(3);

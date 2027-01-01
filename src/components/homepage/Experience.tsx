@@ -138,7 +138,7 @@ const roles: Role[] = [
           { value: 'High six figures', label: 'in deals unlocked by an interactive chat product I spearheaded' },
           {
             value: 'On deadline',
-            label: 'with SmartestDoc v2, a medical quiz whose sponsorship was already sold',
+            label: 'with SmartestDoc v2, a medical quiz, which protected a pre-sold sponsorship',
           },
           {
             value: 'Two weeks',

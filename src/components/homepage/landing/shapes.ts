@@ -17,10 +17,21 @@ const SKY = 6;
 /** The barcode's label, which stays dark on light in both themes. */
 const PAPER = 7;
 const PRINT = 8;
+const SKIN_LIGHT = 9;
+const SKIN_TAN = 10;
+const SKIN_DEEP = 11;
+const BROWN = 12;
+const BLACK = 13;
+const GRAY = 14;
+const NAVY = 15;
+const SAGE = 16;
+const DENIM = 17;
 
 /** `snug` closes the seams between blocks, for thin pieces that a light behind would shine through. */
 type Paint = { color: number; glow?: number; group?: number; snug?: boolean };
 type Solid = {
+  /** Parts of it turn, so blocks facing away at rest may still come into view. */
+  turns?: boolean;
   min: [number, number, number];
   max: [number, number, number];
   at: (x: number, y: number, z: number) => Paint | null;
@@ -461,6 +472,7 @@ const signals: Voxel[] = [0, 1, 2].flatMap(arc => {
 });
 
 const scanner: Solid = {
+  turns: true,
   min: [-3.25, 0.4, -1.2],
   max: [3.1, 5.4, 1.45],
   at: (x, y, z) =>
@@ -532,44 +544,109 @@ const deal: Solid = {
 /** Coral, for robots: halfway from amber to rose. */
 const CORAL = AMBER + 0.55;
 
-type Character = {
-  x: number;
-  y?: number;
-  z: number;
-  s: number;
-  color: number;
-  group: number;
-  arms?: number;
-  raised?: number;
-  hair?: boolean;
+type Point = [number, number, number];
+type Hair = 'swept' | 'curly' | 'balding' | 'bob' | 'scarf';
+type Character = { x: number; z: number; s: number; color: number; group: number };
+type Person = Character & {
+  skin: number;
+  hair: number;
+  style: Hair;
+  brows: number;
+  legs: number;
+  /** Shoulder, elbow and hand of each arm, in units of the person's own height. */
+  arms: Point[][];
+  armsGroup?: number;
+  /** A second pose, for the shader to swap in. */
+  raised?: Point[][];
+  raisedGroup?: number;
+  glasses?: boolean;
+  /** Carries a mug in the last arm of each pose. */
+  mug?: boolean;
 };
 
-/**
- * A block person, about 2.2 units tall before scaling, facing the front. Arms hang
- * at the sides, and `raised` adds a second pair in the air for the shader to swap in.
- */
-const person = (c: Character, px: number, py: number, pz: number): Paint | null => {
-  const u = Math.abs(px - c.x) / c.s;
-  const v = (py - (c.y ?? 0.5)) / c.s;
-  const w = Math.abs(pz - c.z) / c.s;
-  if (v < 0 || v > 2.6 || u > 0.95 || w > 0.46) return null;
-  /* A full head of it, down the back and over the sides. */
-  const back = (pz - c.z) / c.s < 0.02;
-  if (c.hair && v > (back ? 1.55 : 2.0) && w < 0.42 && roundedBox(u, v - 1.78, 0.5, 0.46, 0.16) < 0)
-    return { color: PRINT, group: c.group, snug: true };
-  if (w < 0.34 && roundedBox(u, v - 1.72, 0.44, 0.42, 0.14) < 0) return { color: AMBER, group: c.group, snug: true };
-  if (v > 0.42 && v < 1.32 && u < 0.4 && w < 0.24) return { color: c.color, group: c.group };
-  if (v <= 0.42 && u > 0.06 && u < 0.34 && w < 0.2) return { color: SHADE, group: c.group };
-  if (c.raised && w < 0.15 && segment([u, v], [0.5, 1.2], [0.78, 2.4]) < 0.12)
-    return { color: c.color, group: c.raised };
-  if (w < 0.16 && v > 0.55 && v < 1.28 && u >= 0.4 && u < 0.6) return { color: c.color, group: c.arms ?? c.group };
-  return null;
+const HEAD = 1.8;
+/** Less than 1 inside a soft box, which is rounder than a cube and squarer than a ball. */
+const soft = (u: number, h: number, w: number, [a, b, c]: number[]) =>
+  Math.abs(u / a) ** 2.6 + Math.abs(h / b) ** 2.6 + Math.abs(w / c) ** 2.6;
+
+/** Whether a spot around the head is hair, measured from the middle of the head. */
+const hairAt = (style: Hair, u: number, h: number, w: number) => {
+  const side = Math.abs(u);
+  const near = (by: number) => soft(u, h, w, [0.42 + by, 0.49 + by, 0.4 + by]) < 1;
+  switch (style) {
+    case 'swept': {
+      /* Short at the sides, and combed up and over from a part on the left. */
+      const top = soft(u - 0.04, h - 0.45, w - 0.03, [0.44, 0.19 + u * 0.16, 0.43]) < 1;
+      if (top && h > 0.37 - u * 0.2) return true;
+      return near(0.035) && (w < 0.02 ? h > -0.22 : side > 0.36 && w < 0.2 && h > -0.02);
+    }
+    case 'curly': {
+      const curl = 0.045 * Math.sin(u * 17) * Math.sin(h * 17) * Math.cos(w * 15);
+      const open = w > 0.08 && h < 0.25 - side * 0.25 && side < 0.38;
+      return !open && h < 0.72 && Math.hypot(u, (h - 0.16) * 1.05, w + 0.1) < 0.64 + curl;
+    }
+    case 'balding':
+      /* A fringe round the back, and a full beard. */
+      return near(0.05) && ((w < 0.06 && h < 0.14 && h > -0.3) || (w > -0.02 && h < -0.2 && h > -0.6));
+    case 'bob':
+      /* A fringe, and straight sides down to the chin. */
+      return (
+        soft(u, h - 0.02, w, [0.54, 0.6, 0.48]) < 1 &&
+        h > -0.52 &&
+        (h > 0.28 - u * 0.12 || (side > 0.35 && w < 0.3) || w < 0.02)
+      );
+    default: {
+      const open = w > 0.08 && (u / 0.32) ** 2 + ((h + 0.03) / 0.37) ** 2 < 1;
+      const drape = h < -0.3 && h > -0.72 && Math.hypot(u, w * 1.25) < 0.3 + (-0.3 - h) * 0.3;
+      return (!open && near(0.075)) || drape;
+    }
+  }
+};
+
+/** A block person, about 2.4 units tall before scaling, facing the front. */
+const person = (c: Person, px: number, py: number, pz: number): Paint | null => {
+  const u = (px - c.x) / c.s;
+  const v = (py - 0.5) / c.s;
+  const w = (pz - c.z) / c.s;
+  const side = Math.abs(u);
+  if (v < 0 || v > 2.9 || side > 1.15 || w < -0.8 || w > 0.8) return null;
+  const { group, skin } = c;
+  const h = v - HEAD;
+
+  const pose = (arms: Point[][], armsGroup: number): Paint | null => {
+    for (let i = 0; i < arms.length; i += 1) {
+      const hand = arms[i][arms[i].length - 1];
+      if (c.mug && i === arms.length - 1) {
+        const [mu, mv, mw] = [u - hand[0], v - hand[1] - 0.08, w - hand[2] - 0.13];
+        if (Math.hypot(mu, mw) < 0.13 && Math.abs(mv) < 0.15) return { color: PAPER, glow: 0.1, group: armsGroup };
+      }
+      if (Math.hypot(u - hand[0], v - hand[1], w - hand[2]) < 0.125) return { color: skin, group: armsGroup };
+      if (polyline([u, v, w], arms[i]) < 0.105) return { color: c.color, group: armsGroup };
+    }
+    return null;
+  };
+  const arm = pose(c.arms, c.armsGroup ?? group) ?? (c.raised ? pose(c.raised, c.raisedGroup ?? group) : null);
+  if (arm) return arm;
+
+  if (hairAt(c.style, u, h, w))
+    return { color: c.style === 'swept' && h < 0.34 ? c.hair + 0.4 : c.hair, group, snug: true };
+  if (soft(u, h, w, [0.42, 0.49, 0.4]) < 1) return { color: skin, group, snug: true };
+  if (c.style !== 'scarf' && c.style !== 'bob' && Math.hypot(side - 0.45, h + 0.02, w) < 0.11)
+    return { color: skin, group, snug: true };
+  if (v > 1.2 && v < 1.45 && Math.hypot(u, w) < 0.16) return { color: skin, group };
+  if (v > 0.46 && v < 1.38) {
+    const shoulder = v > 1.2 ? Math.sqrt(Math.max(0, 1 - ((v - 1.2) / 0.2) ** 2)) : 1;
+    const half = (0.31 + 0.13 * clamp01((v - 0.5) / 0.6)) * (0.45 + 0.55 * shoulder);
+    if ((side / half) ** 2.5 + Math.abs(w / 0.25) ** 2.5 < 1) return { color: c.color, group };
+  }
+  if (v < 0.12 && Math.hypot(side - 0.17, (w - 0.07) * 0.65) < 0.15) return { color: PRINT, group };
+  return v < 0.5 && Math.hypot(side - 0.17, w) < 0.135 ? { color: c.legs, group } : null;
 };
 
 /** A robot of the same height: a screen for a face, and an antenna. */
 const robot = (c: Character, px: number, py: number, pz: number): Paint | null => {
   const u = Math.abs(px - c.x) / c.s;
-  const v = (py - (c.y ?? 0.5)) / c.s;
+  const v = (py - 0.5) / c.s;
   const w = (pz - c.z) / c.s;
   const group = c.group;
   if (v < 0 || v > 2.6 || u > 0.75 || Math.abs(w) > 0.42) return null;
@@ -582,22 +659,88 @@ const robot = (c: Character, px: number, py: number, pz: number): Paint | null =
   return v > 0.55 && v < 1.12 && u >= 0.42 && u < 0.62 && Math.abs(w) < 0.16 ? { color: INK, group } : null;
 };
 
-/** Features drawn on a character's face, in pixels a little finer than the blocks. */
-const feature = (c: Character, face: Face, rows: string[], [dx, dy]: number[], size: number, paint: Paint) => {
-  const y = (c.y ?? 0.5) + dy * c.s;
-  return pixels(rows, [c.x + dx * c.s, y, face(c.group, c.x, (c.y ?? 0.5) + 1.72 * c.s)], size * c.s, paint);
+/** Fine pixels laid on a character, at a height measured in its own units. */
+const draw = (
+  c: Character,
+  face: Face,
+  rows: string[],
+  [dx, v]: number[],
+  size: number,
+  color: number,
+  group = c.group,
+) => {
+  const [x, y] = [c.x + dx * c.s, 0.5 + v * c.s];
+  return pixels(rows, [x, y, face(c.group, x, y)], size * c.s, { color, group });
 };
-const eyes = (c: Character, face: Face) =>
-  feature(c, face, ['#..#'], [0, 1.82], 0.125, { color: PRINT, group: c.group });
-const screenFace = (c: Character, face: Face) => [
-  ...feature(c, face, ['#..#', '#..#'], [0, 1.76], 0.12, { color: SIGNAL, glow: 0.8, group: c.group }),
-  ...feature(c, face, ['#..#', '.##.'], [0, 1.53], 0.075, { color: SIGNAL, glow: 0.8, group: c.group }),
+const screenFace = (c: Character, face: Face) =>
+  [
+    ...draw(c, face, ['#..#', '#..#'], [0, 1.76], 0.12, SIGNAL),
+    ...draw(c, face, ['#..#', '.##.'], [0, 1.53], 0.075, SIGNAL),
+  ].map(pixel => ({ ...pixel, paint: { ...pixel.paint, glow: 0.8 } }));
+
+const features = (c: Person, face: Face) => [
+  ...(c.glasses
+    ? [
+        ...draw(c, face, ['####.####', '#..###..#', '#..#.#..#', '####.####'], [0, HEAD + 0.05], 0.072, AMBER),
+        ...draw(c, face, ['#....#...', '#....#...'], [0.072, HEAD + 0.05], 0.072, PAPER),
+        ...draw(c, face, ['#....#...', '#....#...'], [0.144, HEAD + 0.05], 0.072, PRINT),
+      ]
+    : draw(c, face, ['#...#', '#...#'], [0, HEAD + 0.05], 0.082, PRINT)),
+  ...draw(c, face, ['#'], [0, HEAD - 0.08], 0.11, c.skin),
 ];
-/** Whoever has the mustache is me. */
-const trevor = (c: Character, face: Face) => [
-  ...eyes(c, face),
-  ...feature(c, face, ['.##.##.', '#######', '#######'], [0, 1.61], 0.08, { color: PRINT, group: c.group }),
-  ...feature(c, face, ['#...#', '.###.'], [0, 1.4], 0.07, { color: PRINT, group: c.group }),
+/** One brow up and a flat mouth, until they are won over. */
+const unsure = (c: Person, face: Face, group: number) => [
+  ...draw(c, face, ['###....', '.......', '....###'], [0, HEAD + 0.22], 0.066, c.brows, group),
+  ...draw(c, face, ['####'], [0, HEAD - 0.25], 0.062, PRINT, group),
+];
+const pleased = (c: Person, face: Face, group: number) => [
+  ...draw(c, face, ['.##.##.', '#.....#'], [0, HEAD + 0.23], 0.066, c.brows, group),
+  ...draw(c, face, ['#######', '.#####.'], [0, HEAD - 0.24], 0.06, PAPER, group),
+  ...draw(c, face, ['.###.'], [0, HEAD - 0.35], 0.06, ROSE, group),
+];
+
+/** Me, as in the photo on LinkedIn and GitHub: the hair, the brows, the mustache, and the suit with a sage tie. */
+const ME_LOOK = { color: NAVY, skin: SKIN_LIGHT, hair: BROWN, style: 'swept' as const, brows: BROWN, legs: NAVY };
+const trevor = (c: Person, face: Face) => [
+  ...features(c, face),
+  ...draw(c, face, ['..##...##..', '####...####'], [0, HEAD + 0.215], 0.054, BROWN),
+  /* A full mustache over a wide smile. */
+  ...draw(c, face, ['..###.###..', '.#########.', '###########', '##.......##'], [0, HEAD - 0.2], 0.05, BROWN),
+  ...draw(c, face, ['#######'], [0, HEAD - 0.275], 0.05, PAPER),
+  ...draw(c, face, ['.###.'], [0, HEAD - 0.325], 0.05, ROSE),
+  /* Shirt, tie, and a flower on the lapel. */
+  ...draw(c, face, ['##...##', '##...##', '.#...#.', '.#...#.', '..#.#..'], [0, 1.16], 0.06, PAPER),
+  ...draw(c, face, ['###', '###', '.#.', '###', '###', '###', '.#.'], [0, 1.09], 0.06, SAGE),
+  ...draw(c, face, ['.#', '##'], [0.27, 1.08], 0.06, PAPER),
+];
+
+/** The people I work with, or at least blocks of them. */
+const CURLY = {
+  color: AMBER,
+  skin: SKIN_DEEP,
+  hair: BLACK,
+  style: 'curly' as const,
+  brows: BLACK,
+  legs: DENIM,
+  glasses: true,
+};
+const BEARD = {
+  color: SAGE,
+  skin: SKIN_LIGHT,
+  hair: GRAY,
+  style: 'balding' as const,
+  brows: GRAY,
+  legs: BROWN,
+  mug: true,
+};
+const BOB = { color: ROSE, skin: SKIN_TAN, hair: BLACK, style: 'bob' as const, brows: BLACK, legs: NAVY };
+const SCARF = { color: DENIM, skin: SKIN_TAN, hair: SIGNAL, style: 'scarf' as const, brows: BROWN, legs: NAVY };
+const LEFT: Point = [-0.42, 1.2, 0];
+const RIGHT: Point = [0.42, 1.2, 0];
+/** Arms in mid-step. */
+const STRIDE: Point[][] = [
+  [LEFT, [-0.54, 0.88, 0.1], [-0.5, 0.72, 0.36]],
+  [RIGHT, [0.56, 0.9, -0.08], [0.56, 0.62, -0.1]],
 ];
 
 /**
@@ -627,6 +770,7 @@ const READERS = [
 ];
 
 const seesaw: Solid = {
+  turns: true,
   min: [-3, 0.4, -0.8],
   max: [3, 5.4, 0.8],
   at: (x, y, z) => {
@@ -694,15 +838,85 @@ const seesaw: Solid = {
  */
 const ME = 35;
 const TYPED = 80;
-const PRESENTER: Character = { x: -2.3, z: 0.5, s: 1.18, color: ACCENT, group: ME, hair: true };
-const ROOM: Character[] = [-0.85, 0.35, 1.55, 2.68].map((x, i) => ({
-  x,
-  z: 1.05,
-  s: 0.82,
-  color: [SKY, ROSE, SIGNAL, ACCENT + 0.5][i],
+const PRESENTER: Person = {
+  ...ME_LOOK,
+  x: -2.28,
+  z: 0.9,
+  s: 1.27,
+  group: ME,
+  arms: [
+    [LEFT, [-0.64, 0.92, 0], [-0.38, 0.72, 0.2]],
+    [RIGHT, [0.66, 1.42, 0.05], [0.74, 1.95, 0.05]],
+  ],
+};
+/** Each has a way of not being convinced, and a way of changing their mind. */
+const SKEPTICS: Omit<Person, 'group'>[] = [
+  {
+    ...CURLY,
+    x: -0.72,
+    z: 1.0,
+    s: 0.88,
+    /* Arms crossed. */
+    arms: [
+      [LEFT, [-0.5, 0.86, 0.16], [0.2, 0.98, 0.38]],
+      [RIGHT, [0.5, 0.82, 0.16], [-0.2, 0.84, 0.4]],
+    ],
+    raised: [
+      [LEFT, [-0.68, 1.5, 0], [-0.74, 2.1, 0]],
+      [RIGHT, [0.68, 1.5, 0], [0.74, 2.1, 0]],
+    ],
+  },
+  {
+    ...BEARD,
+    x: 0.38,
+    z: 0.75,
+    s: 0.98,
+    /* A hand on the hip, and a coffee that has gone cold. */
+    arms: [
+      [LEFT, [-0.68, 0.94, 0], [-0.4, 0.7, 0.1]],
+      [RIGHT, [0.52, 0.84, 0.14], [0.26, 1.0, 0.36]],
+    ],
+    raised: [
+      [LEFT, [-0.68, 0.94, 0], [-0.4, 0.7, 0.1]],
+      [RIGHT, [0.68, 1.46, 0.05], [0.7, 1.96, 0.1]],
+    ],
+  },
+  {
+    ...BOB,
+    x: 1.5,
+    z: 1.1,
+    s: 0.84,
+    /* Chin in hand. */
+    arms: [
+      [LEFT, [-0.5, 0.84, 0.16], [0.1, 0.84, 0.36]],
+      [RIGHT, [0.5, 0.84, 0.3], [0.2, 1.36, 0.46]],
+    ],
+    raised: [
+      [LEFT, [-0.66, 0.98, 0.05], [-0.42, 0.74, 0.16]],
+      [RIGHT, [0.64, 1.5, 0.05], [0.6, 2.16, 0.05]],
+    ],
+  },
+  {
+    ...SCARF,
+    x: 2.6,
+    z: 0.85,
+    s: 0.92,
+    /* Both hands on the hips. */
+    arms: [
+      [LEFT, [-0.68, 0.94, 0], [-0.38, 0.68, 0.1]],
+      [RIGHT, [0.68, 0.94, 0], [0.38, 0.68, 0.1]],
+    ],
+    raised: [
+      [LEFT, [-0.7, 1.4, 0.05], [-0.62, 1.95, 0.1]],
+      [RIGHT, [0.7, 1.4, 0.05], [0.62, 1.95, 0.1]],
+    ],
+  },
+];
+const ROOM: Person[] = SKEPTICS.map((member, i) => ({
+  ...member,
   group: 31 + i,
-  arms: 41 + i,
-  raised: 51 + i,
+  armsGroup: 41 + i,
+  raisedGroup: 51 + i,
 }));
 const SHIP_IT = [
   '#......###.#.#.#.###...#.###',
@@ -716,14 +930,12 @@ const pitch: Solid = {
   min: [-3.1, 0.4, -1],
   max: [3.3, 5.4, 1.6],
   at: (x, y, z) => {
-    const u = x - 0.35;
-    const v = y - 4.0;
-    if (z > -0.8 && z < -0.45 && roundedBox(u, v, 2.5, 1.22, 0.16) < 0) {
-      const glass = Math.abs(u) < 2.36 && v < 0.8 && v > -1.08;
+    const u = x - 0.62;
+    const v = y - 4.06;
+    if (z > -0.7 && z < -0.45 && roundedBox(u, v, 2.44, 1.22, 0.16) < 0) {
+      const glass = Math.abs(u) < 2.3 && v < 0.8 && v > -1.08;
       return { color: glass ? PRINT : INK, group: glass ? TYPED + 1 : 0, snug: glass };
     }
-    /* My arm, up and pointing at the screen. */
-    if (segment([x, y, z], [-1.85, 1.78, 0.5], [-1.38, 2.75, 0.2]) < 0.15) return { color: ACCENT, group: ME };
     const me = person(PRESENTER, x, y, z);
     if (me) return me;
     for (const member of ROOM) {
@@ -733,23 +945,23 @@ const pitch: Solid = {
     return null;
   },
   loose: face => {
-    const glass = face(TYPED + 1, 0.35, 3.9);
+    const glass = face(TYPED + 1, 0.62, 3.9);
     return [
       ...trevor(PRESENTER, face),
       ...[ROSE, AMBER, SIGNAL].map((color, i) => ({
-        x: -1.85 + i * 0.3,
-        y: 5.0,
-        z: face(0, -1.85, 5.0),
+        x: -1.5 + i * 0.3,
+        y: 5.07,
+        z: face(0, -1.5, 5.07),
         size: 0.18,
         paint: { color, glow: 0.4 },
       })),
       ...ROOM.flatMap(member => [
-        ...eyes(member, face),
-        ...feature(member, face, ['####'], [0, 1.53], 0.09, { color: PRINT, group: member.group + 30 }),
-        ...feature(member, face, ['#....#', '.####.'], [0, 1.53], 0.09, { color: PRINT, group: member.group + 40 }),
+        ...features(member, face),
+        ...unsure(member, face, member.group + 30),
+        ...pleased(member, face, member.group + 40),
       ]),
-      ...pixels(SHIP_IT, [0.3, 3.95, glass], 0.145, { color: PAPER, glow: 0.7, group: TYPED }).map(pixel =>
-        pixel.x < -1.3 ? { ...pixel, paint: { color: CORAL, glow: 0.8 } } : pixel,
+      ...pixels(SHIP_IT, [0.62, 4.3, glass], 0.145, { color: PAPER, glow: 0.7, group: TYPED }).map(pixel =>
+        pixel.x < -0.95 ? { ...pixel, paint: { color: CORAL, glow: 0.8 } } : pixel,
       ),
     ];
   },
@@ -817,12 +1029,24 @@ const board: Solid = {
 const FLAG = 31.25;
 /** The mark again, on the flag. */
 const FLAG_T = ['#######', '#######', '..##...', '..##...', '..##...', '..##...'];
-const LEADER: Character = { x: 1.5, z: 1.1, s: 1.5, color: ACCENT, group: 31, hair: true };
-const MARCHERS: (Character & { agent: boolean })[] = [
-  { x: 0.2, z: 0.1, s: 1.02, color: CORAL, group: 32, agent: true },
-  { x: -0.72, z: -0.6, s: 0.98, color: SKY, group: 33, agent: false },
-  { x: -1.62, z: -1.3, s: 0.96, color: CORAL, group: 34, agent: true },
-  { x: -2.5, z: -2.0, s: 0.94, color: ROSE, group: 35, agent: false },
+const LEADER: Person = {
+  ...ME_LOOK,
+  x: 1.45,
+  z: 1.1,
+  s: 1.38,
+  group: 31,
+  arms: [
+    [LEFT, [-0.72, 1.36, 0.05], [-0.8, 1.86, 0.1]],
+    [RIGHT, [0.66, 0.96, 0.08], [0.83, 1.4, 0]],
+  ],
+};
+const AGENTS: Character[] = [
+  { x: 0.1, z: 0.1, s: 1.0, color: CORAL, group: 32 },
+  { x: -1.75, z: -1.3, s: 0.96, color: CORAL, group: 34 },
+];
+const PEOPLE: Person[] = [
+  { ...CURLY, x: -0.85, z: -0.6, s: 0.98, group: 33, arms: STRIDE },
+  { ...SCARF, x: -2.6, z: -2.0, s: 0.95, group: 35, arms: STRIDE },
 ];
 
 const parade: Solid = {
@@ -834,11 +1058,12 @@ const parade: Solid = {
     if (Math.hypot(x - 2.62, z - 1.1) < 0.09 && y > 1.6 && y < 5.3) return { color: INK, group };
     if (x < 2.56 && x > 0.95 && y > 4.1 && y < 5.3 && Math.abs(z - 1.1) < 0.1)
       return { color: ACCENT + 0.15, glow: 0.1, group: FLAG, snug: true };
-    if (segment([x, y, z], [2.2, 2.2, 1.1], [2.62, 2.75, 1.1]) < 0.17) return { color: ACCENT, group };
-    const leader = person(LEADER, x, y, z);
-    if (leader) return leader;
-    for (const marcher of MARCHERS) {
-      const paint = (marcher.agent ? robot : person)(marcher, x, y, z);
+    for (const walker of [LEADER, ...PEOPLE]) {
+      const paint = person(walker, x, y, z);
+      if (paint) return paint;
+    }
+    for (const agent of AGENTS) {
+      const paint = robot(agent, x, y, z);
       if (paint) return paint;
     }
     return null;
@@ -847,14 +1072,8 @@ const parade: Solid = {
     ...trevor(LEADER, face),
     ...pixels(FLAG_T, [1.66, 4.7, face(FLAG, 1.7, 4.7)], 0.13, { color: PAPER, glow: 0.4, group: FLAG }),
     ...pixels(['###', '###'], [2.05, 4.44, face(FLAG, 1.7, 4.7)], 0.13, { color: SIGNAL, glow: 0.8, group: FLAG }),
-    ...MARCHERS.flatMap(marcher =>
-      marcher.agent
-        ? screenFace(marcher, face)
-        : [
-            ...eyes(marcher, face),
-            ...feature(marcher, face, ['#....#', '.####.'], [0, 1.53], 0.09, { color: PRINT, group: marcher.group }),
-          ],
-    ),
+    ...AGENTS.flatMap(agent => screenFace(agent, face)),
+    ...PEOPLE.flatMap(walker => [...features(walker, face), ...pleased(walker, face, walker.group)]),
   ],
 };
 
@@ -886,14 +1105,15 @@ const fill = (solid: Solid, pitch: number) => {
       for (let k = 1; k < size[2] - 1; k += 1) {
         const paint = cells[at(i, j, k)];
         if (!paint) continue;
-        const buried =
-          cells[at(i - 1, j, k)] &&
-          cells[at(i + 1, j, k)] &&
-          cells[at(i, j - 1, k)] &&
-          cells[at(i, j + 1, k)] &&
-          cells[at(i, j, k - 1)] &&
-          cells[at(i, j, k + 1)];
-        if (!buried) voxels.push({ x: coord(0, i), y: coord(1, j), z: coord(2, k), paint });
+        /* A part may move off and leave its neighbour showing, so only its own group hides a block. */
+        const open = (di: number, dj: number, dk: number) => {
+          const beside = cells[at(i + di, j + dj, k + dk)];
+          return !beside || beside.group !== paint.group;
+        };
+        /* The camera stays in front, to the left and a little above, and never sees the other faces. */
+        const seen = open(0, 0, 1) || open(-1, 0, 0) || open(0, 1, 0) || (coord(1, j) > 3.7 && open(0, -1, 0));
+        const hidden = solid.turns && (open(1, 0, 0) || open(0, -1, 0) || open(0, 0, -1));
+        if (seen || hidden) voxels.push({ x: coord(0, i), y: coord(1, j), z: coord(2, k), paint });
       }
   return voxels;
 };

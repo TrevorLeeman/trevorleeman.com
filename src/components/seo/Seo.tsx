@@ -8,9 +8,9 @@ const JOB_TITLE = 'Senior Software Engineer, Team Lead';
 const DEFAULT_TITLE = 'Trevor Leeman | Senior Software Engineer & Team Lead';
 const DEFAULT_DESCRIPTION =
   'Trevor Leeman is a senior software engineer and team lead in Seattle. I design and build MDLinx products for physicians and direct AI agents that ship.';
-const DEFAULT_IMAGE_URL = `${SITE_URL}/og-image.png?v=2`;
+const DEFAULT_IMAGE_URL = `${SITE_URL}/og-image.png?v=3`;
 const DEFAULT_IMAGE_ALT =
-  'The letter T with a glowing green cursor at its foot and a heartbeat across its bar, built from small blocks, beside the text: Trevor Leeman. Ten years ago I worked an IT help desk. Now I lead the team that builds MDLinx.';
+  'Five small batteries with happy faces cheer as a glowing cable, running from the letter T, is plugged into a big battery that has just woken up. Above them: Trevor Leeman. Full-stack engineer. Agents included.';
 /** When the page's content last changed. Keep public/sitemap.xml on the same date. */
 const LAST_UPDATED = '2027-01-01';
 

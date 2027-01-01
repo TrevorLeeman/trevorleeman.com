@@ -1,6 +1,6 @@
 # LinkedIn banner
 
-A heartbeat starts behind the profile photo, each beat bigger than the last, and builds the block heart that stood on the landing page until January 2027, when the T mark took its place. Nothing here is part of the site's build.
+A heartbeat starts behind the profile photo and grows, then runs on behind the parade that ends the story on the landing page. The people, the robots and the flag are the site's own blocks, read from `shapes.ts`. Nothing here is part of the site's build.
 
 ![The banner with the profile photo in place](preview.png)
 
@@ -14,12 +14,14 @@ Blender comes from pip, so there is no app to install. A full render takes about
 ```sh
 cd linkedin
 python3.13 -m venv venv && venv/bin/pip install bpy pillow numpy
+mkdir -p out && node blocks.mjs out/blocks.json    # needs the site's `pnpm install`
 venv/bin/python scene.py out/banner.exr 100 192    # percent of full size, samples; 50 48 for a quick draft
 venv/bin/python finish.py out/banner.exr banner.jpg --guide
 ```
 
 - Headline, address and their positions: the end of `finish.py`.
-- Heart size and place (`HX`, `HZ`, `HS`), the beats, and how many blocks are flying (230): `scene.py`.
-- Keep words and the heart clear of the lower left, where LinkedIn puts the photo. `--guide` draws it.
+- Where the parade stands, its size and its turn (`HX`, `HY`, `SIZE`, `TURN`), and the beats: `scene.py`.
+- Who is in it: the parade in `shapes.ts`. Run `blocks.mjs` again after changing it.
+- Keep words and people clear of the lower left, where LinkedIn puts the photo. `--guide` draws it.
 
 The fonts are Space Grotesk and JetBrains Mono, both under the Open Font License (`fonts/`).

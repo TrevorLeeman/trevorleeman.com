@@ -24,7 +24,7 @@ x=478*u
 def track(x,y,t,f,fill,sp):
     for ch in range(len(t)):
         d.text((x+f.getlength(t[:ch+1])-f.getlength(t[ch])+sp*ch,y),t[ch],font=f,fill=fill,anchor='ls')
-track(x,92*u,'From first idea',f,(248,250,252),-1.6*u); track(x,163*u,'to live product.',f,(248,250,252),-1.6*u)
+track(x,92*u,'From help desk',f,(248,250,252),-1.6*u); track(x,163*u,'to team lead.',f,(248,250,252),-1.6*u)
 d.text((x+3*u,212*u),'trevorleeman.com',font=m,fill=(52,211,153),anchor='ls')
 p.save(dst,**({'quality':95,'subsampling':0,'optimize':True} if dst.endswith('.jpg') else {}))
 if '--guide' in sys.argv:

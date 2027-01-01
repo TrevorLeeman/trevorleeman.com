@@ -16,6 +16,8 @@ module.exports = {
       ...defaultTheme.screens,
       // The landing puts its copy beside the 3D scene here, and under it otherwise.
       wide: { raw: '(min-width: 640px) and (min-aspect-ratio: 1/1)' },
+      // A phone held sideways, where the landing's copy has to shrink to fit.
+      squat: { raw: '(max-height: 480px) and (min-width: 640px)' },
     },
     extend: {
       colors: {

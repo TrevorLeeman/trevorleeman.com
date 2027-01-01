@@ -18,7 +18,7 @@ const answers = [
   {
     question: 'What has Trevor built?',
     answer:
-      'Medical Matchup, a daily medical puzzle game, and Flashpoint, an overlay for quizzes and articles. I also built the automated QA suite and A/B testing setup for MDLinx.',
+      'Medical Matchup, a daily medical puzzle game, and an interactive chat product that unlocked high six figures in deals. I also built the automated QA suite and A/B testing setup for MDLinx.',
   },
   {
     question: 'How does Trevor work with AI agents?',
@@ -28,7 +28,7 @@ const answers = [
   {
     question: 'What technologies does Trevor use?',
     answer:
-      'Mostly TypeScript, React, Next.js, Node.js, and GraphQL, along with Django, PostgreSQL, AWS, and Google Cloud. For AI work, I use Claude Code.',
+      'Mostly TypeScript, React, Next.js, Node.js, and GraphQL, along with Python, Django, PostgreSQL, AWS, and Google Cloud. I self-host with Docker, Coolify, Traefik, and Cloudflare, and use Claude Code every day.',
   },
 ];
 

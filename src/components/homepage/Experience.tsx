@@ -135,15 +135,15 @@ const roles: Role[] = [
         period: '2022 · 2024',
         title: 'Software Engineer',
         highlights: [
+          { value: 'High six figures', label: 'in deals unlocked by an interactive chat product I spearheaded' },
+          {
+            value: 'On deadline',
+            label: 'with SmartestDoc v2, a medical quiz, which protected a pre-sold sponsorship',
+          },
           {
             value: 'Two weeks',
             label:
               'to build the redesigned MDLinx homepage frontend solo, from scratch, through a last-minute design change, in time for an industry awards deadline',
-          },
-          { value: 'High six figures', label: 'in deals unlocked by an interactive chat product I spearheaded' },
-          {
-            value: 'Six figures',
-            label: 'of pre-sold sponsorship protected by shipping SmartestDoc v2 on a fixed February deadline',
           },
           {
             value: 'Four major upgrades',

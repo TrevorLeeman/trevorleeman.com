@@ -16,15 +16,15 @@ const Timeline = ({ active, progressRef }: TimelineProps) => {
   const fade = 'col-start-1 row-start-1 transition-[opacity,visibility] duration-500 motion-reduce:transition-none';
 
   return (
-    <div className="container-page grid shrink-0 items-end pb-3 pt-5 sm:pb-5">
+    <div className="container-page grid shrink-0 items-end pb-3 pt-5 sm:pb-5 squat:!pb-0 squat:!pt-2">
       <a
         href={`#${chapters[0].id}`}
-        className={`${fade} flex min-h-[44px] w-fit flex-col items-center gap-1.5 justify-self-center font-mono text-[0.65rem] uppercase tracking-label text-muted hover:text-ink ${
+        className={`${fade} flex min-h-[44px] w-fit flex-col items-center gap-1.5 justify-self-center font-mono text-[0.65rem] squat:!min-h-0 uppercase tracking-label text-muted hover:text-ink ${
           started ? 'invisible opacity-0' : 'pointer-events-auto visible opacity-100'
         }`}
       >
         Scroll for the story
-        <span aria-hidden="true" className="h-7 w-px bg-gradient-to-b from-signal to-transparent" />
+        <span aria-hidden="true" className="h-7 w-px squat:hidden bg-gradient-to-b from-signal to-transparent" />
       </a>
 
       <nav

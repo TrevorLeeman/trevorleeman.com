@@ -1,4 +1,4 @@
-import { SCAN } from './shapes';
+import { DEAL, HOLD, LIFT, SCAN, SEESAW, TILE_MOVES } from './shapes';
 
 const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 
@@ -10,14 +10,14 @@ const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 const SHARED = /* glsl */ `
   uniform float uMix;       /* 0 to 1 between two sculptures */
   uniform vec3 uShock;      /* x, z, seconds since the click */
-  uniform vec3 uPalette[9];
+  uniform vec3 uPalette[19];
   varying vec3 vTint;
   varying float vGlow;
 
   float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
   vec3 paint(float index) {
     int low = int(floor(index));
-    return mix(uPalette[low], uPalette[min(low + 1, 8)], fract(index));
+    return mix(uPalette[low], uPalette[min(low + 1, 18)], fract(index));
   }
   float ring(float dist) {
     float edge = (dist - uShock.z * 4.2) * 0.8;
@@ -34,6 +34,7 @@ export const BLOCK_PARS = /* glsl */ `
   uniform int uFrom;
   uniform int uTo;
   uniform float uLocal;     /* -0.5 to 0.5 across a stop, 0 when settled on it */
+  uniform vec2 uHop;        /* the beat everyone hops to, in hops, and how high */
   uniform vec4 uPointer;    /* world position, strength */
 
   mat3 gSpin;
@@ -46,6 +47,12 @@ export const BLOCK_PARS = /* glsl */ `
   const vec3 SPAN[3] = vec3[3](${SCAN.spans.map(vec3).join(', ')});
   const vec3 PIVOT = ${vec3(SCAN.pivot)};
 
+  /* Where each puzzle tile slides to, and when its group goes. */
+  const vec3 MOVES[16] = vec3[16](${TILE_MOVES.map(vec3).join(', ')});
+
+  /* The middle of each message in the chat. */
+  const vec3 SAID[4] = vec3[4](${DEAL.messages.map(vec3).join(', ')});
+
   const vec3 RADIO = ${vec3(SCAN.radio)};
   const vec3 LAPTOP = ${vec3(SCAN.laptop)};
 
@@ -57,9 +64,20 @@ export const BLOCK_PARS = /* glsl */ `
     return PIVOT + roll(turn - ${SCAN.tilt.toFixed(4)}) * vec3(${SCAN.reach.toFixed(4)}, 0.0, 0.0);
   }
 
+  /* A hop that trails the beat by a part of a hop. */
+  float hop(float behind) {
+    return abs(sin((uHop.x + behind) * 3.14159)) * uHop.y;
+  }
+
   /* How much of the given sculpture is on stage. */
   float near(int stage) {
     return (uFrom == stage ? 1.0 - uMix : 0.0) + (uTo == stage ? uMix : 0.0);
+  }
+
+  /* How far through its own business a stop is: 0 as it is built, 1 at rest, 2 as it leaves. */
+  float through(bool leaving) {
+    float since = leaving ? uLocal + step(uLocal, -0.0001) : uLocal - step(0.0001, uLocal);
+    return clamp(1.0 + since * ${(1 / HOLD).toFixed(4)}, 0.0, 2.0);
   }
 
   void placeBlock() {
@@ -84,19 +102,122 @@ export const BLOCK_PARS = /* glsl */ `
     vTint = mix(paint(ta.x), paint(tb.x), t);
     vGlow = trait.y;
 
-    /* Headset microphone and the live end of the pulse. */
-    if (group == 1.0) vGlow += (near(2) + near(8)) * 0.3;
+    /* The mark's cursor. */
+    if (group == 1.0) vGlow += near(1) * 0.3;
+    /* Help desk: scrolling on from the call solves it, left to right. */
+    float w = near(2);
+    if (w > 0.0) {
+      bool leaving = uFrom == 2;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      float along = (leaving ? a.x : b.x) * 0.05;
+      float solved = smoothstep(1.3 + along, 1.5 + along, through(leaving));
+      if (kind == 13.0) gSize *= mix(1.0, 1.0 - solved, here);
+      else if (kind == 14.0) gSize *= mix(1.0, solved, here);
+      else if (kind == 15.0) vTint = mix(vTint, uPalette[2] * 0.8, solved * here);
+    }
+    /* Deal: the chat makes an offer, the client says yes, they shake, and the coins drop in. */
+    w = near(4);
+    if (w > 0.0) {
+      bool leaving = uFrom == 4;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      vec3 home = leaving ? a.xyz : b.xyz;
+      vec3 to = home;
+      float told = through(leaving);
+      float agreed = smoothstep(0.43, 0.5, told);
+      float shake = smoothstep(0.5, 0.62, told);
+      float pump = hop(0.0) * 0.14 * shake;
+      float size = 1.0;
+      if (kind == 32.0) {
+        to += vec3((shake - 1.0) * ${DEAL.arm.toFixed(2)}, pump, 0.0);
+        size = smoothstep(0.0, 0.1, shake);
+      } else if (kind > 32.5 && kind < 36.5) {
+        int i = int(kind) - 33;
+        float due = i == 0 ? 0.04 : i == 1 ? 0.16 : i == 2 ? 0.27 : 0.42;
+        size = smoothstep(due, due + 0.06, told);
+        if (i == 2) size *= 1.0 - smoothstep(0.38, 0.42, told);
+        to = mix(SAID[i], home, size);
+      }
+      else if (kind == 41.0) size = 1.0 - smoothstep(0.5, 0.54, told);
+      else if (kind == 42.0) {
+        size = smoothstep(0.5, 0.54, told);
+        to.y += pump;
+      }
+      else if (kind == 43.0) size = 1.0 - agreed;
+      else if (kind == 44.0) size = agreed;
+      else if (kind == 50.0) {
+        float stack = floor((home.x - (${DEAL.stacks[0].toFixed(4)})) / ${DEAL.stacks[1].toFixed(4)});
+        float coin = floor((home.y - 0.5) / ${DEAL.coin.toFixed(4)});
+        float before = stack * (stack - 1.0) * 0.5 + stack * ${DEAL.fewest.toFixed(1)};
+        float landed = clamp((told - 0.62 - (before + coin) * 0.0085) / 0.07, 0.0, 1.0);
+        to.y += (1.0 - landed * landed) * 1.1;
+        size = smoothstep(0.0, 0.3, landed);
+      }
+      gSize *= mix(1.0, size, here);
+      pos += (to - home) * here;
+    }
     /* Scanner: the scroll turns it from one piece of gear to the next, and the beam follows. */
-    float w = near(3);
     mat3 turned = mat3(1.0);
+    /* Seesaw: readers land, their side goes down, and A goes up. */
+    w = near(5);
+    if (w > 0.0) {
+      bool leaving = uFrom == 5;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      vec3 home = leaving ? a.xyz : b.xyz;
+      float told = through(leaving);
+      if (kind > 30.0) {
+        float tipped = smoothstep(0.4, 0.85, told);
+        float launched = smoothstep(0.6, 0.95, told);
+        vec3 pivot = ${vec3(SEESAW.pivot)};
+        mat3 tip = roll(-${SEESAW.tilt.toFixed(4)} * tipped);
+        vec3 ride = tip * (home - pivot) + pivot;
+        if (kind < 33.5) ride += vec3(-0.1, 0.42, 0.0) * launched;
+        if (kind == 37.0) {
+          float due = 0.05 + (home.y - 1.6) * 0.22 + (home.x > 2.45 ? 0.05 : 0.0);
+          float landed = clamp((told - due) / 0.16, 0.0, 1.0);
+          ride.y += (1.0 - landed * landed) * 1.8;
+          gSize *= mix(1.0, smoothstep(0.0, 0.3, landed), here);
+        }
+        if (kind == 32.0 || kind == 35.0) gSize *= mix(1.0, 1.0 - launched, here);
+        if (kind == 33.0 || kind == 36.0) gSize *= mix(1.0, launched, here);
+        turned = roll(-${SEESAW.tilt.toFixed(4)} * tipped * here);
+        pos += (ride - home) * here;
+      }
+    }
+    /* Pitch: the line types itself, and the room comes round one at a time. */
+    w = near(6);
+    if (w > 0.0) {
+      bool leaving = uFrom == 6;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      float told = through(leaving);
+      if (kind == 80.0) {
+        float due = 0.05 + ((leaving ? a.x : b.x) + 1.3) * 0.09;
+        gSize *= mix(1.0, smoothstep(due, due + 0.02, told), here);
+      } else if (kind == 90.0) {
+        /* Once they are all won over, up I go. */
+        float up = smoothstep(0.68, 0.97, told);
+        pos.y += ((up - 1.0) * ${LIFT.toFixed(2)} + hop(0.0) * 0.2 * up) * here;
+      } else if (kind > 30.0 && kind < 77.0) {
+        float who = floor(mod(kind, 10.0)) - 1.0;
+        float part = floor(kind / 10.0);
+        float due = 0.38 + who * 0.08 + (who > 4.5 ? 0.1 : 0.0);
+        float won = smoothstep(due, due + 0.08, told);
+        if (part == 4.0 || part == 6.0) gSize *= mix(1.0, 1.0 - won, here);
+        if (part == 5.0 || part == 7.0) gSize *= mix(1.0, won, here);
+        /* Hops for joy, for as long as the scroll goes on. */
+        pos.y += hop(who * 0.37) * 0.2 * won * here;
+      }
+    }
+    w = near(3);
     if (w > 0.0) {
       bool leaving = uFrom == 3;
       float here = leaving ? 1.0 - t : t;
       float kind = leaving ? ta.w : tb.w;
       vec3 home = leaving ? a.xyz : b.xyz;
-      /* Scroll measured from this stop, on whichever side of it the visitor is. */
-      float since = leaving ? uLocal + step(uLocal, -0.0001) : uLocal - step(0.0001, uLocal);
-      float stop = clamp(1.0 + since * ${(1 / SCAN.hold).toFixed(4)}, 0.0, 2.0);
+      float stop = through(leaving);
       int from = stop < 1.0 ? 0 : 1;
       float k = smoothstep(0.15, 0.85, stop - float(from));
       vec3 aim = mix(AIM[from], AIM[from + 1], k);
@@ -143,15 +264,33 @@ export const BLOCK_PARS = /* glsl */ `
         vGlow = vGlow * mix(1.0, 0.4 + 0.6 * lit, here) + (lit * 0.06 + line) * here;
       }
     }
-    /* A/B: the winner stands a little taller. */
-    if (group == 2.0) pos.y += near(5) * 0.3;
-    /* Puzzle: one group of four stands solved, and the scroll moves through them. */
+    /* Puzzle: one group after another slides into a row, and the robot is pleased. */
     w = near(7);
-    if (w > 0.0 && group > 0.0) {
-      float lit = 1.0 - smoothstep(0.35, 0.65, abs(clamp(uLocal * 4.0 + 2.0, 1.0, 4.0) - group));
-      pos.z += lit * 0.42 * w;
-      vGlow += lit * 0.28 * w;
-      vTint *= mix(1.0, 0.8 + 0.2 * lit, w);
+    if (w > 0.0) {
+      bool leaving = uFrom == 7;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      float told = through(leaving);
+      if (kind > 40.0 && kind < 57.0) {
+        int tile = int(kind) - 41;
+        vec3 move = MOVES[tile];
+        float k = smoothstep(0.0, 0.55, told - 0.1 - move.z * 0.1);
+        /* Each tile crosses at a depth of its own, so none pass through another. */
+        pos += vec3(move.xy * k, sin(k * 3.1416) * (0.55 + float(tile % 4) * 0.5) * step(0.01, length(move.xy))) * here;
+        vGlow += smoothstep(0.9, 1.0, k) * 0.12 * here;
+      } else if (kind == 60.0) {
+        pos.y += hop(0.0) * 0.22 * smoothstep(0.8, 0.95, told) * here;
+      }
+    }
+    /* Parade: everyone marches in step with the scroll, each a beat behind the last. */
+    w = near(8);
+    if (w > 0.0) {
+      bool leaving = uFrom == 8;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      if (kind > 30.0) {
+        pos.y += hop(floor(kind - 31.0) * 0.38) * 0.24 * here;
+      }
     }
 
     /* The surface gives slightly under the pointer, and a click passes through once. */
@@ -180,7 +319,9 @@ export const FLOOR_PARS = /* glsl */ `
   void placeTile() {
     float col = mod(float(gl_InstanceID), uGrid.x);
     float row = floor(float(gl_InstanceID) / uGrid.x);
-    vec2 at = vec2(col - uGrid.x * 0.5 + 0.5, 14.0 / uGrid.z - row) * uGrid.z;
+    /* Always as deep behind the sculpture; any rows beyond that come toward the camera. */
+    float front = uGrid.y * uGrid.z - 21.0;
+    vec2 at = vec2((col - uGrid.x * 0.5 + 0.5) * uGrid.z, front - row * uGrid.z);
     float r = length(at);
 
     /* Each rebuild sends one low swell outward, at the pace of the scroll. */

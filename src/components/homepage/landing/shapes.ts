@@ -17,9 +17,22 @@ const SKY = 6;
 /** The barcode's label, which stays dark on light in both themes. */
 const PAPER = 7;
 const PRINT = 8;
+const SKIN_LIGHT = 9;
+const SKIN_TAN = 10;
+const SKIN_DEEP = 11;
+const BROWN = 12;
+const BLACK = 13;
+const GRAY = 14;
+const NAVY = 15;
+const RUST = 16;
+const DENIM = 17;
+const CHARCOAL = 18;
 
-type Paint = { color: number; glow?: number; group?: number };
+/** `snug` closes the seams between blocks, for thin pieces that a light behind would shine through. */
+type Paint = { color: number; glow?: number; group?: number; snug?: boolean };
 type Solid = {
+  /** Parts of it turn, so blocks facing away at rest may still come into view. */
+  turns?: boolean;
   min: [number, number, number];
   max: [number, number, number];
   at: (x: number, y: number, z: number) => Paint | null;
@@ -52,45 +65,169 @@ const polyline = (p: number[], points: number[][]) => {
   return best;
 };
 
-const heart: Solid = {
-  min: [-2.6, 0.4, -1.6],
-  max: [2.6, 5.4, 1.6],
+/** Share of the way to the next stop, on either side, that a sculpture with something to do spends doing it. */
+export const HOLD = 0.22;
+
+/** Distance from a point to the edge of a rounded box, negative inside. */
+const roundedBox = (x: number, y: number, halfW: number, halfH: number, r: number) => {
+  const dx = Math.abs(x) - halfW + r;
+  const dy = Math.abs(y) - halfH + r;
+  return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - r;
+};
+
+/** Small square pixels laid onto a face: `#` is a pixel, and rows read from the top. */
+const pixels = (rows: string[], [cx, cy, z]: number[], size: number, paint: Paint): Voxel[] =>
+  rows.flatMap((row, j) =>
+    row
+      .split('')
+      .flatMap((cell, i) =>
+        cell === '#'
+          ? [{ x: cx + (i - (row.length - 1) / 2) * size, y: cy + ((rows.length - 1) / 2 - j) * size, z, size, paint }]
+          : [],
+      ),
+  );
+
+/** One beat, as x and height from the middle of the bar. */
+const HEARTBEAT = [
+  [-3, 0],
+  [-1.6, 0],
+  [-1.42, 0.14],
+  [-1.22, 0],
+  [-1.05, -0.14],
+  [-0.78, 0.42],
+  [-0.48, -0.36],
+  [-0.3, 0],
+  [0, 0.16],
+  [0.2, 0],
+  [2, 0],
+];
+
+/** The mark from public/icon.svg: a T with a cursor at its foot, which together also make the L. */
+const mark: Solid = {
+  min: [-2.8, 0.4, -0.8],
+  max: [2.8, 5.3, 0.8],
   at: (x, y, z) => {
-    const s = 2.02;
-    const u = x / s;
-    const v = (y - 2.72) / s;
-    const w = z / s;
-    const body = u * u + 2.25 * w * w + v * v - 1;
-    if (body ** 3 - u * u * v ** 3 - 0.1125 * w * w * v ** 3 > 0) return null;
-    return { color: ACCENT + clamp01(0.5 + u * 0.42 - v * 0.38) };
+    if (Math.abs(z) > 0.62) return null;
+    /* Back into the icon's own units, with its foot just off the floor. */
+    const u = x / 0.225 + 16;
+    const v = 26 - (y - 0.6) / 0.225;
+    if (u > 17 && u < 28 && v > 21.7 && v < 26) return { color: SIGNAL, glow: 0.55, group: 1 };
+    const bar = u > 4 && u < 21 && v > 6 && v < 11;
+    const stem = u > 10 && u < 15 && v > 6 && v < 26;
+    if (!bar && !stem) return null;
+    return { color: ACCENT + clamp01((u - 4) / 30 + (v - 6) / 55) };
+  },
+  /* A heartbeat runs across the bar, for the physicians the work is for. */
+  loose: face => {
+    const size = 0.1;
+    const front = face(0, 0, 4.2);
+    const height = (x: number) => {
+      const at = HEARTBEAT.findIndex(point => point[0] > x);
+      const [[ax, ay], [bx, by]] = [HEARTBEAT[at - 1], HEARTBEAT[at]];
+      return ay + ((by - ay) * (x - ax)) / (bx - ax);
+    };
+    return Array.from({ length: 34 }, (_, i) => -2.43 + i * size).flatMap(x => {
+      /* Each column reaches to where the next one starts, so the steep parts have no gaps. */
+      const [from, to] = [Math.round(height(x) / size), Math.round(height(x + size) / size)];
+      const rows = Math.max(1, Math.abs(to - from));
+      return Array.from({ length: rows }, (_, j) => ({
+        x,
+        y: 4.5 + (from + j * Math.sign(to - from)) * size,
+        z: front,
+        size,
+        paint: { color: PAPER, glow: 0.75 },
+      }));
+    });
   },
 };
 
-const headset: Solid = {
-  min: [-2.8, 0.4, -1.2],
-  max: [2.8, 5.5, 2.2],
+/** Pixels that say the problem, pixels that say it is solved, and the surfaces that change color between them. */
+const PROBLEM = 13;
+const SOLVED = 14;
+const MOOD = 15;
+const PHONE = 18;
+
+const SAD = ['##.....##', '##.....##', '.........', '.........', '..#####..', '.#.....#.', '#.......#'];
+const GLAD = ['##.....##', '##.....##', '.........', '.........', '#.......#', '.#.....#.', '..#####..'];
+const HELP = ['#.#.###.#...###.#', '#.#.#...#...#.#.#', '###.##..#...###.#', '#.#.#...#...#....', '#.#.###.###.#...#'];
+const FIXED = [
+  '###.#.#.#.###.##..#',
+  '#...#.#.#.#...#.#.#',
+  '##..#..#..##..#.#.#',
+  '#...#.#.#.#...#.#..',
+  '#...#.#.#.###.##..#',
+];
+const MONITOR = [-0.95, 3.15];
+const CALL = [1.72, 4.0];
+
+/** Centers of a grid of keys around a middle. */
+const keys = (columns: number, rows: number, pitch: number) =>
+  Array.from({ length: columns * rows }, (_, i) => [
+    ((i % columns) - (columns - 1) / 2) * pitch,
+    (Math.floor(i / columns) - (rows - 1) / 2) * pitch,
+  ]);
+
+/** A computer with a problem, and a phone with someone on the other end of it. */
+const helpDesk: Solid = {
+  min: [-3, 0.4, -1.4],
+  max: [3.1, 5.2, 2.1],
   at: (x, y, z) => {
-    const cy = 3.15;
-    const side = Math.abs(x);
-    const mic = segment([x, y, z], [-0.75, cy - 2.05, 1.6], [-0.35, cy - 2.05, 1.75]);
-    if (mic < 0.2) return { color: SIGNAL, glow: 0.25, group: 1 };
-    const boom = polyline(
-      [x, y, z],
-      [
-        [-2.15, cy - 1.2, 0.2],
-        [-1.9, cy - 1.85, 0.8],
-        [-1.35, cy - 2.05, 1.3],
-        [-0.75, cy - 2.05, 1.6],
-      ],
-    );
-    if (boom < 0.12) return { color: INK };
-    const cup = ((y - (cy - 0.65)) / 1.02) ** 2 + (z / 0.88) ** 2;
-    if (side > 1.92 && side < 2.5 && cup < (side > 2.34 ? 0.72 : 1))
-      return { color: ACCENT + clamp01(x > 0 ? 0.75 : 0.1) };
-    if (side > 1.5 && side <= 1.92 && cup < 0.74) return { color: INK };
-    const band = y > cy ? Math.abs(Math.hypot(x, y - cy) - 1.98) : Math.abs(side - 1.98);
-    if (y > cy - 0.2 && band < 0.19 && Math.abs(z) < 0.36) return { color: ACCENT + clamp01((x + 2) / 4) };
+    const call = roundedBox(x - CALL[0], y - CALL[1], 1.22, 0.56, 0.26);
+    /* The tail points down at the handset. */
+    const tail = y < CALL[1] - 0.5 && y > 2.95 && x > 1.72 && x < 1.72 + (y - 2.95) * 0.85;
+    if (z > 0.95 && z < 1.25 && (call < 0 || tail)) return { color: ROSE, glow: 0.12, group: MOOD, snug: true };
+
+    /* The handset lies across its cradle, over a sloped body with a keypad. */
+    const px = x - 1.95;
+    const pz = z - 0.95;
+    const handset = y - 1.78 - 0.1 * Math.cos(px * 2.4);
+    if (Math.abs(px) < 0.98 && Math.abs(pz + 0.16) < 0.21 && Math.abs(handset) < 0.15) return { color: INK };
+    if (Math.abs(Math.abs(px) - 0.76) < 0.23 && Math.abs(pz + 0.16) < 0.25 && y > 1.42 && y < 1.85)
+      return { color: INK };
+    if (Math.abs(px) < 0.9 - (y - 0.5) * 0.24 && pz > -0.45 && pz < 0.5 && y > 0.5 && y < 1.5)
+      return { color: ACCENT + 0.1, group: PHONE };
+
+    const mx = Math.abs(x - MONITOR[0]);
+    const my = y - MONITOR[1];
+    /* A deep tube that narrows toward the back. */
+    const back = clamp01((-z - 0.1) / 1.2) * 0.6;
+    if (z > -1.3 && z < 0.62 && roundedBox(x - MONITOR[0], my, 1.8 - back, 1.52 - back, 0.2) < 0) {
+      if (mx < 1.46 && Math.abs(my - 0.08) < 1.13 && z > 0.4)
+        return z < 0.54 ? { color: SKY, glow: 0.3, group: MOOD } : null;
+      if (Math.hypot(x - MONITOR[0] - 1.4, my + 1.3) < 0.09 && z > 0.45) return { color: SIGNAL, glow: 0.7 };
+      return { color: INK };
+    }
+    if (mx < 0.5 && y > 0.7 && y < 1.7 && z > -0.6 && z < 0.1) return { color: SHADE };
+    if (mx < 1.0 && y > 0.5 && y < 0.74 && z > -0.8 && z < 0.4) return { color: INK };
+    if (mx < 1.5 && y > 0.5 && y < 0.72 && z > 0.85 && z < 1.75) {
+      return { color: SHADE };
+    }
     return null;
+  },
+  loose: face => {
+    const screen = [MONITOR[0], MONITOR[1] + 0.08, face(MOOD, MONITOR[0], MONITOR[1])];
+    const call = [CALL[0], CALL[1], face(MOOD, CALL[0], CALL[1])];
+    const white = (group: number): Paint => ({ color: PAPER, glow: 0.55, group });
+    return [
+      ...pixels(SAD, screen, 0.19, white(PROBLEM)),
+      ...pixels(GLAD, screen, 0.19, white(SOLVED)),
+      ...pixels(HELP, call, 0.112, white(PROBLEM)),
+      ...pixels(FIXED, call, 0.108, white(SOLVED)),
+      ...keys(3, 3, 0.25).map(([kx, ky]) => ({
+        x: 1.95 + kx,
+        y: 0.98 + ky,
+        z: face(PHONE, 1.95, 0.98),
+        size: 0.17,
+        paint: { color: PAPER, glow: 0.1 },
+      })),
+      ...keys(12, 3, 0.235).map(([kx, kz]) => ({
+        x: MONITOR[0] + kx,
+        y: 0.74,
+        z: 1.3 + kz,
+        size: 0.18,
+        paint: { color: INK },
+      })),
+    ];
   },
 };
 
@@ -100,8 +237,6 @@ const headset: Solid = {
  * both sides share these numbers. It rests on the camera.
  */
 export const SCAN = {
-  /** Share of the way to the next stop, on either side, spent scanning before the blocks move on. */
-  hold: 0.22,
   pivot: [-1.85, 4.15, 0.95],
   /** How far the scanner dips when it rests on the camera, in radians. It is built level. */
   tilt: 0.42,
@@ -338,6 +473,7 @@ const signals: Voxel[] = [0, 1, 2].flatMap(arc => {
 });
 
 const scanner: Solid = {
+  turns: true,
   min: [-3.25, 0.4, -1.2],
   max: [3.1, 5.4, 1.45],
   at: (x, y, z) =>
@@ -357,68 +493,610 @@ const scanner: Solid = {
   ],
 };
 
-const browser: Solid = {
-  min: [-2.95, 0.8, -0.16],
-  max: [2.95, 5.0, 0.6],
-  at: (x, y, z) => {
-    const inBox = (x0: number, x1: number, y0: number, y1: number, depth: number) =>
-      x > x0 && x < x1 && y > y0 && y < y1 && z > -0.1 && z < depth;
-    const dot = [ROSE, AMBER, SIGNAL].findIndex((_, i) => Math.hypot(x + 2.48 - i * 0.46, y - 4.68) < 0.15);
-    if (dot >= 0 && z > 0 && z < 0.42) return { color: [ROSE, AMBER, SIGNAL][dot], glow: 0.35 };
-    if (inBox(-2.85, 2.85, 4.42, 4.94, 0.26)) return { color: SLATE };
-    if (inBox(-2.55, 0.25, 2.55, 4.15, 0.48)) return { color: ACCENT + clamp01((x + 2.5) / 2.8) };
-    if (inBox(0.6, 2.55, 3.83, 4.12, 0.4)) return { color: INK };
-    if (inBox(0.6, 2.2, 3.35, 3.64, 0.4)) return { color: INK };
-    if (inBox(0.6, 1.6, 2.6, 2.98, 0.48)) return { color: SIGNAL, glow: 0.35 };
-    for (let card = 0; card < 3; card += 1) {
-      const left = -2.55 + card * 1.77;
-      if (inBox(left, left + 1.56, 1.2, 2.2, 0.36)) return { color: [SKY, ACCENT, SIGNAL][card] };
+/** Coral, for robots: halfway from amber to rose. */
+const CORAL = AMBER + 0.55;
+
+type Point = [number, number, number];
+type Hair = 'swept' | 'short' | 'long' | 'curly' | 'scarf' | 'bald';
+type Character = { x: number; y?: number; z: number; s: number; color: number; group: number };
+type Person = Character & {
+  skin: number;
+  hair: number;
+  style: Hair;
+  brows?: number;
+  beard?: number;
+  legs: number;
+  /** Half the width and half the height of the head. */
+  head?: [number, number];
+  /** What shows at the front of an open jacket. */
+  front?: [rows: string[], color: number][];
+  plaid?: boolean;
+  /** The colour of the frames. */
+  glasses?: number;
+  /** Shoulder, elbow and hand of each arm, in units of the person's own height. */
+  arms: Point[][];
+  armsGroup?: number;
+  /** A second pose, for the shader to swap in. */
+  raised?: Point[][];
+  raisedGroup?: number;
+  /** Carries a mug in the last arm of each pose. */
+  mug?: boolean;
+};
+
+const HEAD = 1.8;
+const headOf = (c: Person) => c.head ?? [0.42, 0.49];
+/** Less than 1 inside a soft box, which is rounder than a cube and squarer than a ball. */
+const soft = (u: number, h: number, w: number, [a, b, c]: number[]) =>
+  Math.abs(u / a) ** 2.6 + Math.abs(h / b) ** 2.6 + Math.abs(w / c) ** 2.6;
+
+/** The colour of the hair or hat at a spot measured from the middle of the head, if any is there. */
+const hairAt = (c: Person, u: number, h: number, w: number): number | null => {
+  const side = Math.abs(u);
+  const [a, b] = headOf(c);
+  const near = (by: number) => soft(u, h, w, [a + by, b + by, 0.4 + by]) < 1;
+  if (c.beard !== undefined && near(0.03) && w > -0.04 && (h < -0.21 || (side > 0.3 && h < 0.02))) return c.beard;
+  switch (c.style) {
+    case 'swept': {
+      /* Cropped at the sides, and combed up and over from a part on the left. */
+      const top = soft(u - 0.02, h - b + 0.06, w + 0.03, [a + 0.01, 0.17 + u * 0.12, 0.42]) < 1;
+      if (top && h > b - 0.11 - u * 0.18) return c.hair;
+      return near(0.03) && (w < 0.02 ? h > -0.2 : side > a - 0.05 && w < 0.18 && h > 0) ? c.hair + 0.35 : null;
     }
-    return inBox(-2.85, 2.85, 0.9, 4.94, 0.08) ? { color: SLATE } : null;
-  },
+    case 'short': {
+      const top = soft(u, h - 0.43, w - 0.02, [0.44, 0.2, 0.43]) < 1;
+      if (top && h > 0.33 - side * 0.12) return c.hair;
+      return near(0.035) && (w < 0.02 ? h > -0.2 : side > 0.36 && w < 0.2 && h > 0) ? c.hair : null;
+    }
+    case 'long': {
+      const around = h > 0 ? near(0.085) : side < 0.5 && w > -0.45 && w < (h < -0.45 ? 0.36 : 0.28) && h > -0.9;
+      if (!around) return null;
+      /* A part in the middle that falls to the sides. */
+      const falls = side > (h < -0.45 ? 0.22 : 0.34);
+      if (!(h > 0.42 - side * 0.6 || falls || w < -0.04)) return null;
+      return h < 0.3 && Math.sin(u * 40) > 0.2 ? c.hair - 0.3 : c.hair;
+    }
+    case 'curly': {
+      const curl = 0.045 * Math.sin(u * 17) * Math.sin(h * 17) * Math.cos(w * 15);
+      const open = w > 0.08 && h < 0.25 - side * 0.25 && side < 0.38;
+      return !open && h < 0.72 && Math.hypot(u, (h - 0.16) * 1.05, w + 0.1) < 0.64 + curl ? c.hair : null;
+    }
+    case 'scarf': {
+      const open = w > 0.08 && (u / 0.32) ** 2 + ((h + 0.03) / 0.37) ** 2 < 1;
+      const drape = h < -0.3 && h > -0.72 && Math.hypot(u, w * 1.25) < 0.3 + (-0.3 - h) * 0.3;
+      return (!open && near(0.075)) || drape ? c.hair : null;
+    }
+    default:
+      return null;
+  }
 };
 
-const letters: Solid = {
-  min: [-3, 0.7, -0.5],
-  max: [3, 5.1, 0.5],
-  at: (x, y, z) => {
-    if (Math.abs(z) > 0.42) return null;
-    const stroke = 0.33;
-    const a = Math.min(
-      segment([x, y], [-2.6, 1.2], [-1.55, 4.55]),
-      segment([x, y], [-0.5, 1.2], [-1.55, 4.55]),
-      segment([x, y], [-2.2, 2.25], [-0.9, 2.25]),
-    );
-    if (a < stroke) return { color: ACCENT };
-    const bowl = (cy: number, r: number, reach: number) =>
-      x > reach ? Math.abs(Math.hypot(x - reach, y - cy) - r) : x > 0.8 ? Math.abs(Math.abs(y - cy) - r) : 9;
-    const b = Math.min(segment([x, y], [0.8, 1.2], [0.8, 4.55]), bowl(3.76, 0.79, 1.4), bowl(2.08, 0.89, 1.6));
-    return b < stroke ? { color: SIGNAL, glow: 0.12, group: 2 } : null;
-  },
+/** A block person, about 2.4 units tall before scaling, facing the front. */
+const person = (c: Person, px: number, py: number, pz: number): Paint | null => {
+  const u = (px - c.x) / c.s;
+  const v = (py - (c.y ?? 0.5)) / c.s;
+  const w = (pz - c.z) / c.s;
+  const side = Math.abs(u);
+  if (v < 0 || v > 2.9 || side > 1.15 || w < -0.8 || w > 0.85) return null;
+  const { group, skin } = c;
+  const [headWidth, headHeight] = headOf(c);
+  const h = v - HEAD;
+  const every = (at: number, gap: number) => at - Math.floor(at / gap) * gap < 0.066;
+  const cloth = !c.plaid ? c.color : every(v, 0.27) ? GRAY - 0.1 : every(u + 0.03, 0.24) ? DENIM : c.color;
+
+  const pose = (arms: Point[][], armsGroup: number): Paint | null => {
+    for (let i = 0; i < arms.length; i += 1) {
+      const hand = arms[i][arms[i].length - 1];
+      if (c.mug && i === arms.length - 1) {
+        const [mu, mv, mw] = [u - hand[0], v - hand[1] - 0.08, w - hand[2] - 0.13];
+        if (Math.hypot(mu, mw) < 0.13 && Math.abs(mv) < 0.15) return { color: PAPER, glow: 0.1, group: armsGroup };
+      }
+      if (Math.hypot(u - hand[0], v - hand[1], w - hand[2]) < 0.125) return { color: skin, group: armsGroup };
+      if (polyline([u, v, w], arms[i]) < 0.105) return { color: cloth, group: armsGroup };
+    }
+    return null;
+  };
+  const arm = pose(c.arms, c.armsGroup ?? group) ?? (c.raised ? pose(c.raised, c.raisedGroup ?? group) : null);
+  if (arm) return arm;
+
+  const hair = hairAt(c, u, h, w);
+  if (hair !== null) return { color: hair, group, snug: true };
+  if (soft(u, h, w, [headWidth, headHeight, 0.4]) < 1) return { color: skin, group, snug: true };
+  const ears = c.style !== 'scarf' && c.style !== 'long';
+  if (ears && Math.hypot(side - headWidth - 0.03, h + 0.02, w) < 0.11) return { color: skin, group, snug: true };
+  if (v > 1.2 && v < 1.45 && Math.hypot(u, w) < 0.16) return { color: skin, group };
+  if (v > 0.46 && v < 1.38) {
+    const shoulder = v > 1.2 ? Math.sqrt(Math.max(0, 1 - ((v - 1.2) / 0.2) ** 2)) : 1;
+    const half = (0.31 + 0.13 * clamp01((v - 0.5) / 0.6)) * (0.45 + 0.55 * shoulder);
+    if ((side / half) ** 2.5 + Math.abs(w / 0.25) ** 2.5 < 1) return { color: cloth, group };
+  }
+  if (v < 0.12 && Math.hypot(side - 0.17, (w - 0.07) * 0.65) < 0.15) return { color: PRINT, group };
+  return v < 0.5 && Math.hypot(side - 0.17, w) < 0.135 ? { color: c.legs, group } : null;
 };
 
-const BOLT = [
-  [0.45, 5.4],
-  [-1.95, 2.55],
-  [-0.2, 2.55],
-  [-0.95, 0.5],
-  [1.95, 3.5],
-  [0.3, 3.5],
-  [1.6, 5.4],
+/** A robot of the same height: a screen for a face, and an antenna. */
+const robot = (c: Character, px: number, py: number, pz: number): Paint | null => {
+  const u = Math.abs(px - c.x) / c.s;
+  const v = (py - 0.5) / c.s;
+  const w = (pz - c.z) / c.s;
+  const group = c.group;
+  if (v < 0 || v > 2.6 || u > 0.75 || Math.abs(w) > 0.42) return null;
+  if (Math.hypot(u, v - 2.45, w) < 0.13) return { color: SIGNAL, glow: 0.7, group };
+  if (u < 0.06 && Math.abs(w) < 0.06 && v > 2.05) return { color: INK, group };
+  if (Math.abs(w) < 0.36 && roundedBox(u, v - 1.68, 0.56, 0.4, 0.1) < 0)
+    return { color: w > 0.22 && u < 0.43 && Math.abs(v - 1.68) < 0.27 ? PRINT : c.color, group };
+  if (v > 0.36 && v < 1.22 && u < 0.42 && Math.abs(w) < 0.28) return { color: c.color, group };
+  if (v <= 0.36 && u > 0.08 && u < 0.4 && Math.abs(w) < 0.24) return { color: INK, group };
+  return v > 0.55 && v < 1.12 && u >= 0.42 && u < 0.62 && Math.abs(w) < 0.16 ? { color: INK, group } : null;
+};
+
+/** Fine pixels laid on a character, at a height measured in its own units. */
+const draw = (
+  c: Character,
+  face: Face,
+  rows: string[],
+  [dx, v]: number[],
+  size: number,
+  color: number,
+  group = c.group,
+) => {
+  const [x, y] = [c.x + dx * c.s, (c.y ?? 0.5) + v * c.s];
+  return pixels(rows, [x, y, face(c.group, x, y)], size * c.s, { color, group });
+};
+const screenFace = (c: Character, face: Face) =>
+  [
+    ...draw(c, face, ['#..#', '#..#'], [0, 1.76], 0.12, SIGNAL),
+    ...draw(c, face, ['#..#', '.##.'], [0, 1.53], 0.075, SIGNAL),
+  ].map(pixel => ({ ...pixel, paint: { ...pixel.paint, glow: 0.8 } }));
+
+const FRAMES = ['####.####', '#..###..#', '#..#.#..#', '####.####'];
+const features = (c: Person, face: Face) => {
+  const at = [0, HEAD + 0.05];
+  const eyes =
+    c.glasses === undefined
+      ? draw(c, face, ['#...#', '#...#'], at, 0.082, PRINT)
+      : [
+          ...draw(c, face, FRAMES, at, 0.072, c.glasses),
+          ...draw(c, face, ['#....#...', '#....#...'], [0.072, at[1]], 0.072, PAPER),
+          ...draw(c, face, ['#....#...', '#....#...'], [0.144, at[1]], 0.072, PRINT),
+        ];
+  return [
+    ...eyes,
+    ...draw(c, face, ['#'], [0, HEAD - 0.08], 0.11, c.skin),
+    ...(c.front ?? []).flatMap(([rows, color]) => draw(c, face, rows, [0, 1.3 - rows.length * 0.033], 0.066, color)),
+  ];
+};
+const browsOf = (c: Person, face: Face, rows: string[], group: number) =>
+  c.brows === undefined ? [] : draw(c, face, rows, [0, HEAD + 0.22], 0.066, c.brows, group);
+/** One brow up and a flat mouth, until they are won over. */
+const unsure = (c: Person, face: Face, group: number) => [
+  ...browsOf(c, face, ['###....', '.......', '....###'], group),
+  ...draw(c, face, ['####'], [0, HEAD - 0.25], 0.062, c.beard === undefined ? PRINT : ROSE, group),
+];
+const pleased = (c: Person, face: Face, group: number) => [
+  ...browsOf(c, face, ['.##.##.', '#.....#'], group),
+  ...draw(c, face, ['#######', '.#####.'], [0, HEAD - 0.24], 0.06, PAPER, group),
+  ...draw(c, face, ['.###.'], [0, HEAD - 0.35], 0.06, ROSE, group),
 ];
 
-const bolt: Solid = {
-  min: [-2.1, 0.4, -0.6],
-  max: [2.1, 5.5, 0.6],
+/** Me: the hair, the brows, the mustache, and the plaid jacket over a navy shirt. */
+const ME_LOOK = {
+  color: CHARCOAL,
+  plaid: true,
+  skin: SKIN_LIGHT,
+  hair: BROWN,
+  style: 'swept' as const,
+  legs: DENIM,
+  head: [0.37, 0.55] as [number, number],
+};
+const trevor = (c: Person, face: Face) => [
+  ...features(c, face),
+  ...draw(c, face, ['..##...##..', '####...####'], [0, HEAD + 0.215], 0.054, BROWN),
+  /* Thick, squared off above the lip, and no wider than the smile under it. */
+  ...draw(c, face, ['.#######.', '#########', '#########'], [0, HEAD - 0.2], 0.053, BROWN - 0.07),
+  ...draw(c, face, ['#######'], [0, HEAD - 0.305], 0.05, PAPER),
+  ...draw(c, face, ['.###.'], [0, HEAD - 0.355], 0.05, ROSE),
+  /* The shirt, its collar and its buttons. */
+  ...draw(
+    c,
+    face,
+    ['###.###', '#######', '.#####.', '.##.##.', '.#####.', '.##.##.', '.#####.', '.##.##.'],
+    [0, 1.0],
+    0.066,
+    NAVY,
+  ),
+  ...draw(c, face, ['#', '.', '#', '.', '#'], [0, 0.967], 0.066, GRAY),
+];
+
+/** The people in the room, all of them made up. */
+const CURLY = {
+  color: RUST,
+  skin: SKIN_DEEP,
+  hair: BLACK,
+  style: 'curly' as const,
+  brows: BLACK,
+  legs: NAVY,
+  glasses: AMBER,
+  front: [[['#####', '#####', '.###.', '.###.', '.###.', '.###.'], GRAY]] as [string[], number][],
+};
+const SCARF = {
+  color: DENIM,
+  skin: SKIN_TAN,
+  hair: SIGNAL,
+  style: 'scarf' as const,
+  brows: BROWN,
+  legs: NAVY,
+};
+const WAVES = { color: AMBER, skin: SKIN_TAN, hair: BLACK, style: 'long' as const, brows: BLACK, legs: DENIM };
+const ELDER = {
+  color: DENIM,
+  skin: SKIN_DEEP,
+  hair: GRAY,
+  style: 'bald' as const,
+  brows: GRAY,
+  beard: GRAY,
+  legs: CHARCOAL,
+};
+const HOODIE = { color: SIGNAL, skin: SKIN_TAN, hair: BLACK, style: 'short' as const, brows: BLACK, legs: DENIM };
+const SILVER = {
+  color: ROSE,
+  skin: SKIN_LIGHT,
+  hair: GRAY,
+  style: 'short' as const,
+  legs: NAVY,
+  glasses: CHARCOAL,
+  mug: true,
+};
+const LEFT: Point = [-0.42, 1.2, 0];
+const RIGHT: Point = [0.42, 1.2, 0];
+/** Arms in mid-step. */
+const STRIDE: Point[][] = [
+  [LEFT, [-0.54, 0.88, 0.1], [-0.5, 0.72, 0.36]],
+  [RIGHT, [0.56, 0.9, -0.08], [0.56, 0.62, -0.1]],
+];
+
+/**
+ * The deal. A phone running the chat product talks to a client, who takes a
+ * moment, types back "DEAL!", and shakes on it. Six stacks of coins drop in, for
+ * the six figures. The shader times every part, so both sides share these numbers.
+ */
+export const DEAL = {
+  /** The middle of each message: two from the phone, then the typing dots and the client's answer. */
+  messages: [
+    [-2.28, 3.5, 0.3],
+    [-1.98, 2.72, 0.3],
+    [-1.05, 1.94, 0.3],
+    [-1.58, 1.94, 0.3],
+  ],
+  /** How far the phone's arm slides out. */
+  arm: 1,
+  /** The stacks: the left edge, the width each takes, and how deep they stand. */
+  stacks: [-3.12, 0.63, 1.25],
+  coin: 0.108,
+  /** Coins in the first stack. Each one after it has one more. */
+  fewest: 3,
+};
+const CHAT = 31;
+const CHAT_ARM = 32;
+const MESSAGE = 33;
+const CLIENT = 40;
+const DOUBT = 41;
+const SHAKE = 42;
+const UNSURE = 43;
+const PLEASED = 44;
+const COINS = 50;
+const CHAT_X = -1.75;
+const HANDS: Point = [0.28, 2.0, 0.24];
+/** Half the width of each message, and its color: the phone's, and the client's. */
+const BUBBLES = [
+  [0.56, ACCENT],
+  [0.86, ACCENT],
+  [0.47, SIGNAL],
+  [0.86, SIGNAL],
+];
+const WORDS = [
+  ['#.#.###.#', '#.#..#..#', '###..#..#', '#.#..#...', '#.#.###.#'],
+  ['##..###.###.#...###', '#.#.#...#.#.#.....#', '#.#.##..###.#....##', '#.#.#...#.#.#......', '##..###.#.#.###..#.'],
+  ['##.##.##', '##.##.##'],
+  ['##..###.###.#...#', '#.#.#...#.#.#...#', '#.#.##..###.#...#', '#.#.#...#.#.#....', '##..###.#.#.###.#'],
+];
+
+/** The client, in a suit, with a briefcase. */
+const BUYER: Person = {
+  x: 1.9,
+  z: 0.2,
+  s: 1.58,
+  color: DENIM,
+  skin: SKIN_TAN,
+  hair: BLACK,
+  style: 'short',
+  brows: BLACK,
+  legs: NAVY,
+  group: CLIENT,
+  front: [
+    [['##.##', '##.##', '##.##', '.#.#.', '.#.#.', '.....'], PAPER],
+    [['..#..', '..#..', '..#..', '..#..', '..#..', '..#..'], ROSE],
+  ],
+  arms: [[RIGHT, [0.56, 0.9, 0.02], [0.6, 0.66, 0.12]]],
+};
+const HAND_AT = [HANDS[0] + 0.3 - BUYER.x, HANDS[1] - 0.5, HANDS[2] - BUYER.z].map(v => v / BUYER.s) as Point;
+
+/** One sleeve and its hand, for an arm that comes and goes by itself. */
+const sleeve = (c: Person, [x, y, z]: Point, points: Point[], group: number): Paint | null => {
+  const p = [(x - c.x) / c.s, (y - 0.5) / c.s, (z - c.z) / c.s];
+  const hand = points[points.length - 1];
+  if (
+    segment(
+      p,
+      hand,
+      hand.map(v => v + 0.0001),
+    ) < 0.15
+  )
+    return { color: c.skin, group };
+  return polyline(p, points) < 0.105 ? { color: c.color, group } : null;
+};
+
+const chatPhone = (x: number, y: number, z: number): Paint | null => {
+  const [u, v] = [x - CHAT_X, y - 2.92];
+  for (let i = 0; i < BUBBLES.length; i += 1) {
+    if (i === 2) continue;
+    const [mx, my] = DEAL.messages[i];
+    const [half, color] = BUBBLES[i];
+    if (z > 0.22 && z < 0.4 && roundedBox(x - mx, y - my, half, 0.3, 0.12) < 0)
+      return { color, glow: 0.12, group: MESSAGE + i, snug: true };
+  }
+  if (Math.abs(z) < 0.24 && roundedBox(u, v, 1.38, 2.16, 0.26) < 0) {
+    const screen = roundedBox(u, v, 1.22, 1.96, 0.14) < 0;
+    return { color: screen && z > 0.08 ? PRINT : INK, group: CHAT };
+  }
+  if (Math.abs(Math.abs(u) - 0.6) < 0.2 && y > 0.5 && y < 0.8 && Math.abs(z) < 0.3)
+    return { color: SHADE, group: CHAT };
+  if (segment([x, y, z], HANDS, [HANDS[0] - 0.1, HANDS[1], HANDS[2]]) < 0.24) return { color: PAPER, group: CHAT_ARM };
+  return segment([x, y, z], [-0.6, 2.0, 0], HANDS) < 0.15 ? { color: ACCENT, group: CHAT_ARM } : null;
+};
+
+const briefcase = (x: number, y: number, z: number): Paint | null => {
+  const u = Math.abs(x - 2.86);
+  if (Math.abs(z - 0.4) > 0.17) return null;
+  if (u < 0.46 && y > 0.74 && y < 1.36) return { color: Math.abs(y - 1.1) < 0.05 ? AMBER : BROWN, group: CLIENT };
+  return u < 0.18 && y >= 1.36 && y < 1.46 ? { color: BROWN, group: CLIENT } : null;
+};
+
+const deal: Solid = {
+  min: [-3.2, 0.4, -0.7],
+  max: [3.4, 5.3, 1.3],
+  at: (x, y, z) =>
+    chatPhone(x, y, z) ??
+    sleeve(BUYER, [x, y, z], [LEFT, [-0.56, 0.84, 0.24], [-0.14, 1.28, 0.48]], DOUBT) ??
+    sleeve(BUYER, [x, y, z], [LEFT, [-0.66, 0.96, 0.06], HAND_AT], SHAKE) ??
+    briefcase(x, y, z) ??
+    person(BUYER, x, y, z),
+  loose: face => {
+    const glass = face(CHAT, CHAT_X, 4.4);
+    const dots = DEAL.messages[2];
+    return [
+      /* The phone's face, at the top of the chat. */
+      ...[-0.3, 0.3].flatMap(dx => [
+        { x: CHAT_X + dx, y: 4.52, z: glass, size: 0.32, paint: { color: PAPER, glow: 0.3, group: CHAT } },
+        { x: CHAT_X + dx + 0.06, y: 4.5, z: glass + 0.12, size: 0.15, paint: { color: PRINT, group: CHAT } },
+      ]),
+      ...pixels(['#.....#', '.#####.'], [CHAT_X, 4.17, glass], 0.08, { color: PAPER, glow: 0.5, group: CHAT }),
+      ...pixels(['.#######.', '#########', '#########', '.#######.'], [dots[0], dots[1], glass], 0.11, {
+        color: SIGNAL,
+        glow: 0.12,
+        group: MESSAGE + 2,
+      }),
+      ...WORDS.flatMap((rows, i) => {
+        const [x, y] = DEAL.messages[i];
+        const front = i === 2 ? glass + 0.07 : face(MESSAGE + i, x, y);
+        return pixels(rows, [x, y, front], 0.08, { color: PAPER, glow: 0.6, group: MESSAGE + i });
+      }),
+      ...features(BUYER, face),
+      ...unsure(BUYER, face, UNSURE),
+      ...browsOf(BUYER, face, ['.##.##.', '#.....#'], PLEASED),
+      ...draw(BUYER, face, ['#...#', '#####', '.###.'], [0, HEAD - 0.25], 0.058, PAPER, PLEASED),
+      ...Array.from({ length: 6 }, (_, stack) =>
+        Array.from({ length: stack + DEAL.fewest }, (__, coin) =>
+          keys(5, 5, DEAL.coin)
+            .filter(([i, j]) => Math.hypot(i, j) < DEAL.coin * 2.3)
+            .map(([i, j]) => ({
+              x: DEAL.stacks[0] + (stack + 0.5) * DEAL.stacks[1] + i,
+              y: 0.5 + (coin + 0.5) * DEAL.coin,
+              z: DEAL.stacks[2] + j,
+              size: DEAL.coin * 0.97,
+              paint: { color: AMBER + (coin % 2 ? 0.34 : 0), glow: 0.1, group: COINS },
+            })),
+        ).flat(),
+      ).flat(),
+    ];
+  },
+};
+
+/**
+ * The seesaw. A and B sit at either end until readers pile up on B's side. The
+ * shader tips everything that rides on the plank, and leaves A in the air.
+ */
+export const SEESAW = { pivot: [0, 1.5, 0], tilt: 0.26 };
+const A_BODY = 31;
+const A_CALM = 32;
+const A_SHOCK = 33;
+const PLANK = 34;
+const B_CALM = 35;
+const B_HAPPY = 36;
+const READER = 37;
+const B_BODY = 38;
+const A_AT = [-1.55, 1.62];
+const B_AT = [1.2, 1.62];
+const READER_SIZE = 0.36;
+/** Where each reader lands: two for A, and the rest for B. */
+const READERS = [
+  [-2.62, 0],
+  [-2.62, 1],
+  ...Array.from({ length: 5 }, (_, row) => [
+    [2.26, row],
+    [2.66, row],
+  ]).flat(),
+];
+
+const seesaw: Solid = {
+  turns: true,
+  min: [-3, 0.4, -0.8],
+  max: [3, 5.4, 0.8],
   at: (x, y, z) => {
-    if (Math.abs(z) > 0.5) return null;
-    let inside = false;
-    for (let i = 0, j = BOLT.length - 1; i < BOLT.length; j = i, i += 1) {
-      const [ax, ay] = BOLT[i];
-      const [bx, by] = BOLT[j];
-      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+    if (y < 1.4 && Math.abs(z) < 0.42 && Math.abs(x) < 0.16 + (1.4 - y) * 0.75) return { color: AMBER };
+    if (Math.abs(x) < 2.92 && y >= 1.4 && y < 1.62 && Math.abs(z) < 0.5) return { color: INK, group: PLANK };
+    if (Math.abs(z) > 0.34) return null;
+    /* Both letters are solid, so there is room for a face. */
+    const u = x - A_AT[0];
+    const v = y - A_AT[1];
+    if (v > 0 && v < 2.35) {
+      const half = 0.24 + (2.35 - v) * 0.31;
+      const notch = v < 0.5 && Math.abs(u) < 0.34 - v * 0.2;
+      if (Math.abs(u) < half && !notch) return { color: ACCENT, group: A_BODY };
     }
-    return inside ? { color: AMBER, glow: 0.1 } : null;
+    const m = x - B_AT[0];
+    const n = y - B_AT[1];
+    if (m > -0.75 && n > 0 && n < 2.35) {
+      const bowl = (cy: number, r: number, reach: number) => Math.hypot(Math.max(m - reach, 0), n - cy) < r;
+      if (bowl(1.74, 0.61, -0.02) || bowl(0.65, 0.65, 0.08)) return { color: SIGNAL, group: B_BODY };
+    }
+    return null;
+  },
+  loose: face => {
+    const look = ([cx, cy]: number[], group: number) => {
+      const front = face(group, cx, cy);
+      return [-0.21, 0.21].flatMap(dx => [
+        { x: cx + dx, y: cy, z: front, size: 0.32, paint: { color: PAPER, glow: 0.3, group } },
+        { x: cx + dx + 0.03, y: cy - 0.02, z: front + 0.12, size: 0.15, paint: { color: PRINT, group } },
+      ]);
+    };
+    const mouth = (rows: string[], [cx, cy]: number[], body: number, group: number) =>
+      pixels(rows, [cx, cy, face(body, cx, cy)], 0.1, { color: PRINT, group });
+    const aEyes = [A_AT[0], A_AT[1] + 1.42];
+    const aMouth = [A_AT[0], A_AT[1] + 0.92];
+    const bEyes = [B_AT[0] - 0.1, B_AT[1] + 1.72];
+    const bMouth = [B_AT[0] - 0.05, B_AT[1] + 0.84];
+    return [
+      ...look(aEyes, A_BODY),
+      ...look(bEyes, B_BODY),
+      ...mouth(['####'], aMouth, A_BODY, A_CALM),
+      ...mouth(['.##.', '####', '####', '.##.'], aMouth, A_BODY, A_SHOCK),
+      ...mouth(['####'], bMouth, B_BODY, B_CALM),
+      ...mouth(['#######', '.#####.', '..###..'], bMouth, B_BODY, B_HAPPY),
+      ...READERS.flatMap(([x, row], i) => {
+        const y = 1.62 + READER_SIZE * (row + 0.5);
+        const color = [SKY, ROSE, AMBER, PAPER][i % 4];
+        return [
+          { x, y, z: 0.1, size: READER_SIZE * 0.96, paint: { color, group: READER } },
+          ...[-0.07, 0.07].map(dx => ({
+            x: x + dx,
+            y: y + 0.03,
+            z: 0.1 + READER_SIZE / 2,
+            size: 0.07,
+            paint: { color: PRINT, group: READER },
+          })),
+        ];
+      }),
+    ];
+  },
+};
+
+/**
+ * The pitch. Tens say what a block belongs to (a body, arms down, arms up, a flat
+ * mouth, a smile) and ones say whose it is, so the shader can win them over in turn.
+ */
+const ME = 90;
+/** How far the crowd lifts me. */
+export const LIFT = 1.42;
+const TYPED = 80;
+/** Both arms in the air, which is also how you hold somebody up. */
+const UP: Point[][] = [
+  [LEFT, [-0.66, 1.5, 0], [-0.7, 2.1, 0]],
+  [RIGHT, [0.66, 1.5, 0], [0.7, 2.1, 0]],
+];
+/** Modelled at the top of the lift. Before it I stand on a box at the back. */
+const PRESENTER: Person = { ...ME_LOOK, x: 1.75, y: 2.42, z: 0.45, s: 1.05, group: ME, arms: UP };
+const BOX = { x: [1.1, 2.4], y: PRESENTER.y! - LIFT, z: [-0.35, 0.4] };
+const HIPS: Point[][] = [
+  [LEFT, [-0.68, 0.94, 0], [-0.4, 0.7, 0.1]],
+  [RIGHT, [0.68, 0.94, 0], [0.4, 0.7, 0.1]],
+];
+const CROSSED: Point[][] = [
+  [LEFT, [-0.5, 0.86, 0.16], [0.2, 0.98, 0.38]],
+  [RIGHT, [0.5, 0.82, 0.16], [-0.2, 0.84, 0.4]],
+];
+const CHIN_IN_HAND: Point[][] = [
+  [LEFT, [-0.5, 0.84, 0.16], [0.1, 0.84, 0.36]],
+  [RIGHT, [0.5, 0.84, 0.3], [0.2, 1.33, 0.46]],
+];
+/** A coffee that has gone cold, until there is something to toast. */
+const COFFEE: Point[][] = [HIPS[0], [RIGHT, [0.52, 0.84, 0.14], [0.26, 1.0, 0.36]]];
+const ROOM: Person[] = [
+  { ...SCARF, arms: CHIN_IN_HAND },
+  { ...CURLY, arms: CROSSED },
+  { ...WAVES, arms: HIPS },
+  { ...ELDER, arms: CHIN_IN_HAND },
+  { ...HOODIE, arms: CROSSED },
+  { ...SILVER, arms: COFFEE },
+].map((member, i) => ({
+  ...member,
+  x: -2.45 + i * 1.03,
+  z: 1,
+  s: 0.92,
+  raised: UP,
+  group: 31 + i,
+  armsGroup: 41 + i,
+  raisedGroup: 51 + i,
+}));
+/** The middle of the screen, and the middle and pixel size of what is typed on it. */
+const SCREEN = { x: 0.2, text: -0.62, size: 0.096 };
+const SHIP_IT = [
+  '#......###.#.#.#.###...#.###',
+  '.#.....#...#.#.#.#.#...#..#.',
+  '..#....###.###.#.###...#..#.',
+  '.#.......#.#.#.#.#.....#..#.',
+  '#......###.#.#.#.#.....#..#.',
+];
+
+const pitch: Solid = {
+  min: [-3.1, 0.4, -1],
+  max: [3.5, 5.4, 2.0],
+  at: (x, y, z) => {
+    const u = x - SCREEN.x;
+    const v = y - 4.06;
+    if (z > -0.7 && z < -0.45 && roundedBox(u, v, 2.44, 1.22, 0.16) < 0) {
+      const glass = Math.abs(u) < 2.3 && v < 0.8 && v > -1.08;
+      return { color: glass ? PRINT : INK, group: glass ? TYPED + 1 : 0, snug: glass };
+    }
+    if (x > BOX.x[0] && x < BOX.x[1] && y > 0.5 && y < BOX.y && z > BOX.z[0] && z < BOX.z[1])
+      return { color: INK, group: 0 };
+    const me = person(PRESENTER, x, y, z);
+    if (me) return me;
+    for (const member of ROOM) {
+      const paint = person(member, x, y, z);
+      if (paint) return paint;
+    }
+    return null;
+  },
+  loose: face => {
+    const glass = face(TYPED + 1, SCREEN.text, 4.3);
+    return [
+      ...trevor(PRESENTER, face),
+      ...[ROSE, AMBER, SIGNAL].map((color, i) => ({
+        x: SCREEN.x - 2.12 + i * 0.3,
+        y: 5.07,
+        z: face(0, SCREEN.x - 2.12, 5.07),
+        size: 0.18,
+        paint: { color, glow: 0.4 },
+      })),
+      ...ROOM.flatMap(member => [
+        ...features(member, face),
+        ...unsure(member, face, member.group + 30),
+        ...pleased(member, face, member.group + 40),
+      ]),
+      ...pixels(SHIP_IT, [SCREEN.text, 4.3, glass], SCREEN.size, { color: PAPER, glow: 0.7, group: TYPED }).map(pixel =>
+        pixel.x < SCREEN.text - SCREEN.size * 9 ? { ...pixel, paint: { color: CORAL, glow: 0.8 } } : pixel,
+      ),
+    ];
   },
 };
 
@@ -430,48 +1108,109 @@ const BOARD = [
   [3, 4, 1, 2],
 ];
 const GROUP_COLOR = [SLATE, ACCENT, SIGNAL, AMBER, SKY];
+const ICONS = [
+  ['.#.#.', '#####', '#####', '.###.', '..#..'],
+  ['..#..', '..#..', '#####', '..#..', '..#..'],
+  ['...##', '..###', '.###.', '###..', '##...'],
+  ['..#..', '.###.', '#####', '#####', '.###.'],
+];
+const TILE = 41;
+const PUZZLE_ROBOT = 60;
+const TILE_PITCH = 1.1;
+const tileAt = (row: number, col: number) => [-0.55 + (col - 1.5) * TILE_PITCH, 3.05 + (row - 1.5) * TILE_PITCH];
+
+/** How far each tile slides to join its group, which ends up as a row of its own. */
+export const TILE_MOVES = BOARD.flatMap((tiles, row) =>
+  tiles.map((group, col) => {
+    const before = BOARD.slice(0, row)
+      .flat()
+      .filter(other => other === group).length;
+    const [x, y] = tileAt(row, col);
+    const [toX, toY] = tileAt(4 - group, before);
+    return [toX - x, toY - y, group - 1];
+  }),
+);
+const SUPERVISOR: Character = { x: 2.3, z: 1.1, s: 1.05, color: CORAL, group: PUZZLE_ROBOT };
 
 const board: Solid = {
-  min: [-2.5, 0.5, -0.3],
-  max: [2.5, 5.4, 0.3],
+  min: [-3, 0.4, -0.4],
+  max: [3.1, 5.4, 1.6],
   at: (x, y, z) => {
-    const pitch = 1.2;
-    const col = Math.floor(x / pitch + 2);
-    const row = Math.floor((y - 2.9) / pitch + 2);
-    if (col < 0 || col > 3 || row < 0 || row > 3 || Math.abs(z) > 0.24) return null;
-    const dx = Math.abs(x - (col - 1.5) * pitch);
-    const dy = Math.abs(y - 2.9 - (row - 1.5) * pitch);
-    if (dx > 0.53 || dy > 0.53 || dx + dy > 0.96) return null;
-    const group = BOARD[row][col];
-    return { color: GROUP_COLOR[group], group };
+    const helper = robot(SUPERVISOR, x, y, z);
+    if (helper) return helper;
+    if (Math.abs(z) > 0.24) return null;
+    const col = Math.floor((x + 0.55) / TILE_PITCH + 2);
+    const row = Math.floor((y - 3.05) / TILE_PITCH + 2);
+    if (col < 0 || col > 3 || row < 0 || row > 3) return null;
+    const [cx, cy] = tileAt(row, col);
+    if (roundedBox(x - cx, y - cy, 0.49, 0.49, 0.1) > 0) return null;
+    return { color: GROUP_COLOR[BOARD[row][col]], group: TILE + row * 4 + col };
   },
+  loose: face => [
+    ...screenFace(SUPERVISOR, face),
+    ...BOARD.flatMap((tiles, row) =>
+      tiles.flatMap((group, col) => {
+        const [x, y] = tileAt(row, col);
+        const tile = TILE + row * 4 + col;
+        return pixels(ICONS[group - 1], [x, y, face(tile, x, y)], 0.125, { color: PAPER, glow: 0.45, group: tile });
+      }),
+    ),
+  ],
 };
 
-/** The trace that ends the story: five beats, each taller than the last. */
-const TRACE = (() => {
-  const base = 1.05;
-  const points = [[-13, base]];
-  [0.2, 0.36, 0.52, 0.74, 1].forEach((amp, i) => {
-    const x = -5.7 + i * 2.85;
-    const h = amp * 4.1;
-    points.push([x - 0.85, base], [x - 0.62, base + 0.25], [x - 0.4, base], [x - 0.24, base - 0.2], [x, base + h]);
-    if (i < 4) points.push([x + 0.26, base - 0.38], [x + 0.44, base], [x + 0.72, base + 0.3], [x + 1, base]);
-  });
-  return points;
-})();
+/** The parade that ends the story: me with the flag, then people and agents in turn. */
+const FLAG = 31.25;
+/** The mark again, on the flag. */
+const FLAG_T = ['#######', '#######', '..##...', '..##...', '..##...', '..##...'];
+const LEADER: Person = {
+  ...ME_LOOK,
+  x: 1.45,
+  z: 1.1,
+  s: 1.38,
+  group: 31,
+  arms: [
+    [LEFT, [-0.72, 1.36, 0.05], [-0.8, 1.86, 0.1]],
+    [RIGHT, [0.66, 0.96, 0.08], [0.83, 1.4, 0]],
+  ],
+};
+const AGENTS: Character[] = [
+  { x: 0.1, z: 0.1, s: 1.0, color: CORAL, group: 32 },
+  { x: -1.75, z: -1.3, s: 0.96, color: CORAL, group: 34 },
+];
+const PEOPLE: Person[] = [
+  { ...WAVES, x: -0.85, z: -0.6, s: 0.98, group: 33, arms: STRIDE },
+  { ...CURLY, x: -2.6, z: -2.0, s: 0.95, group: 35, arms: STRIDE },
+];
 
-const pulse: Solid = {
-  min: [-13, 0.3, -0.5],
-  max: [6.2, 5.7, 0.5],
+const parade: Solid = {
+  min: [-3.8, 0.4, -2.8],
+  max: [3.4, 5.5, 1.8],
   at: (x, y, z) => {
-    const end = TRACE[TRACE.length - 1];
-    if (Math.hypot(x - end[0], y - end[1], z) < 0.4) return { color: SIGNAL, glow: 0.9, group: 1 };
-    if (Math.abs(z) > 0.34 || polyline([x, y], TRACE) > 0.13) return null;
-    return { color: ACCENT + clamp01((x + 6) / 11), glow: 0.12 };
+    const group = LEADER.group;
+    /* The flag, on a pole in the leader's raised hand. */
+    if (Math.hypot(x - 2.62, z - 1.1) < 0.09 && y > 1.6 && y < 5.3) return { color: INK, group };
+    if (x < 2.56 && x > 0.95 && y > 4.1 && y < 5.3 && Math.abs(z - 1.1) < 0.1)
+      return { color: ACCENT + 0.15, glow: 0.1, group: FLAG, snug: true };
+    for (const walker of [LEADER, ...PEOPLE]) {
+      const paint = person(walker, x, y, z);
+      if (paint) return paint;
+    }
+    for (const agent of AGENTS) {
+      const paint = robot(agent, x, y, z);
+      if (paint) return paint;
+    }
+    return null;
   },
+  loose: face => [
+    ...trevor(LEADER, face),
+    ...pixels(FLAG_T, [1.66, 4.7, face(FLAG, 1.7, 4.7)], 0.13, { color: PAPER, glow: 0.4, group: FLAG }),
+    ...pixels(['###', '###'], [2.05, 4.44, face(FLAG, 1.7, 4.7)], 0.13, { color: SIGNAL, glow: 0.8, group: FLAG }),
+    ...AGENTS.flatMap(agent => screenFace(agent, face)),
+    ...PEOPLE.flatMap(walker => [...features(walker, face), ...pleased(walker, face, walker.group)]),
+  ],
 };
 
-const SOLIDS = [heart, headset, scanner, browser, letters, bolt, board, pulse];
+const SOLIDS = [mark, helpDesk, scanner, deal, seesaw, pitch, board, parade];
 
 /** Stage 0 is the blocks waiting under the floor, before anything is built. */
 export const STAGE_COUNT = SOLIDS.length + 1;
@@ -499,14 +1238,15 @@ const fill = (solid: Solid, pitch: number) => {
       for (let k = 1; k < size[2] - 1; k += 1) {
         const paint = cells[at(i, j, k)];
         if (!paint) continue;
-        const buried =
-          cells[at(i - 1, j, k)] &&
-          cells[at(i + 1, j, k)] &&
-          cells[at(i, j - 1, k)] &&
-          cells[at(i, j + 1, k)] &&
-          cells[at(i, j, k - 1)] &&
-          cells[at(i, j, k + 1)];
-        if (!buried) voxels.push({ x: coord(0, i), y: coord(1, j), z: coord(2, k), paint });
+        /* A part may move off and leave its neighbour showing, so only its own group hides a block. */
+        const open = (di: number, dj: number, dk: number) => {
+          const beside = cells[at(i + di, j + dj, k + dk)];
+          return !beside || beside.group !== paint.group;
+        };
+        /* The camera stays in front, to the left and a little above, and never sees the other faces. */
+        const seen = open(0, 0, 1) || open(-1, 0, 0) || open(0, 1, 0) || (coord(1, j) > 3.7 && open(0, -1, 0));
+        const hidden = solid.turns && (open(1, 0, 0) || open(0, -1, 0) || open(0, 0, -1));
+        if (seen || hidden) voxels.push({ x: coord(0, i), y: coord(1, j), z: coord(2, k), paint });
       }
   return voxels;
 };
@@ -516,7 +1256,7 @@ const faceOf =
   (group, x, y) =>
     voxels.reduce(
       (front, voxel) =>
-        voxel.paint.group === group && Math.abs(voxel.x - x) < pitch && Math.abs(voxel.y - y) < pitch
+        (voxel.paint.group ?? 0) === group && Math.abs(voxel.x - x) < pitch && Math.abs(voxel.y - y) < pitch
           ? Math.max(front, voxel.z + pitch / 2)
           : front,
       -Infinity,
@@ -599,7 +1339,8 @@ export const buildStages = (count: number) => {
     const blocks: Block[] = Array.from({ length: count }, (_, i) => {
       /* Leftover blocks hide at zero size inside a visible one until they are needed. */
       const spare = i >= voxels.length;
-      const { x, y, z, paint, size = pitch * 0.96 } = spare ? voxels[Math.floor(random() * voxels.length)] : voxels[i];
+      const voxel = spare ? voxels[Math.floor(random() * voxels.length)] : voxels[i];
+      const { x, y, z, paint, size = pitch * (paint.snug ? 1.05 : 0.96) } = voxel;
       return {
         x,
         y,

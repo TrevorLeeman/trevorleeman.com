@@ -1,4 +1,4 @@
-import { HOLD, INBOUND, SCAN } from './shapes';
+import { HOLD, SCAN, SEESAW, TILE_MOVES } from './shapes';
 
 const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 
@@ -46,6 +46,9 @@ export const BLOCK_PARS = /* glsl */ `
   const vec3 SPAN[3] = vec3[3](${SCAN.spans.map(vec3).join(', ')});
   const vec3 PIVOT = ${vec3(SCAN.pivot)};
 
+  /* Where each puzzle tile slides to, and when its group goes. */
+  const vec3 MOVES[16] = vec3[16](${TILE_MOVES.map(vec3).join(', ')});
+
   const vec3 RADIO = ${vec3(SCAN.radio)};
   const vec3 LAPTOP = ${vec3(SCAN.laptop)};
 
@@ -90,8 +93,8 @@ export const BLOCK_PARS = /* glsl */ `
     vTint = mix(paint(ta.x), paint(tb.x), t);
     vGlow = trait.y;
 
-    /* The mark's cursor and the live end of the pulse. */
-    if (group == 1.0) vGlow += (near(1) + near(8)) * 0.3;
+    /* The mark's cursor. */
+    if (group == 1.0) vGlow += near(1) * 0.3;
     /* Help desk: scrolling on from the call solves it, left to right. */
     float w = near(2);
     if (w > 0.0) {
@@ -124,26 +127,56 @@ export const BLOCK_PARS = /* glsl */ `
       }
     }
     /* Scanner: the scroll turns it from one piece of gear to the next, and the beam follows. */
-    /* Campaign: the quiz gets its answer, and the arrow lands. */
+    mat3 turned = mat3(1.0);
+    /* Seesaw: readers land, their side goes down, and A goes up. */
+    w = near(5);
+    if (w > 0.0) {
+      bool leaving = uFrom == 5;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      vec3 home = leaving ? a.xyz : b.xyz;
+      float told = through(leaving);
+      if (kind > 30.0) {
+        float tipped = smoothstep(0.4, 0.85, told);
+        float launched = smoothstep(0.6, 0.95, told);
+        vec3 pivot = ${vec3(SEESAW.pivot)};
+        mat3 tip = roll(-${SEESAW.tilt.toFixed(4)} * tipped);
+        vec3 ride = tip * (home - pivot) + pivot;
+        if (kind < 33.5) ride += vec3(-0.1, 0.42, 0.0) * launched;
+        if (kind == 37.0) {
+          float due = 0.05 + (home.y - 1.6) * 0.22 + (home.x > 2.45 ? 0.05 : 0.0);
+          float landed = clamp((told - due) / 0.16, 0.0, 1.0);
+          ride.y += (1.0 - landed * landed) * 1.8;
+          gSize *= mix(1.0, smoothstep(0.0, 0.3, landed), here);
+        }
+        if (kind == 32.0 || kind == 35.0) gSize *= mix(1.0, 1.0 - launched, here);
+        if (kind == 33.0 || kind == 36.0) gSize *= mix(1.0, launched, here);
+        turned = roll(-${SEESAW.tilt.toFixed(4)} * tipped * here);
+        pos += (ride - home) * here;
+      }
+    }
+    /* Pitch: the line types itself, and the room comes round one at a time. */
     w = near(6);
     if (w > 0.0) {
       bool leaving = uFrom == 6;
       float here = leaving ? 1.0 - t : t;
       float kind = leaving ? ta.w : tb.w;
       float told = through(leaving);
-      float answered = smoothstep(0.1, 0.35, told);
-      /* It comes in fast and stops dead, as an arrow does. */
-      float flown = clamp((told - 0.35) / 0.5, 0.0, 1.0);
-      flown *= flown;
-      if (kind == 19.0) gSize *= mix(1.0, 1.0 - answered, here);
-      else if (kind == 20.0) gSize *= mix(1.0, answered, here);
-      else if (kind == 21.0) {
-        pos += ${vec3(INBOUND)} * (1.0 - flown) * 2.2 * here;
-        gSize *= mix(1.0, smoothstep(0.0, 0.3, flown), here);
-      } else if (kind == 22.0) vGlow += smoothstep(0.96, 1.0, flown) * 0.5 * here;
+      if (kind == 80.0) {
+        float due = 0.05 + ((leaving ? a.x : b.x) + 1.3) * 0.09;
+        gSize *= mix(1.0, smoothstep(due, due + 0.02, told), here);
+      } else if (kind > 30.0 && kind < 75.0 && kind != 35.0) {
+        float who = mod(kind, 10.0) - 1.0;
+        float part = floor(kind / 10.0);
+        float due = 0.4 + who * 0.1 + (who > 2.5 ? 0.12 : 0.0);
+        float won = smoothstep(due, due + 0.08, told);
+        if (part == 4.0 || part == 6.0) gSize *= mix(1.0, 1.0 - won, here);
+        if (part == 5.0 || part == 7.0) gSize *= mix(1.0, won, here);
+        /* A hop for joy, and a few more for as long as the scroll goes on. */
+        pos.y += abs(sin(max(told - due, 0.0) * 14.0)) * 0.2 * step(due, told) * here;
+      }
     }
     w = near(3);
-    mat3 turned = mat3(1.0);
     if (w > 0.0) {
       bool leaving = uFrom == 3;
       float here = leaving ? 1.0 - t : t;
@@ -196,15 +229,34 @@ export const BLOCK_PARS = /* glsl */ `
         vGlow = vGlow * mix(1.0, 0.4 + 0.6 * lit, here) + (lit * 0.06 + line) * here;
       }
     }
-    /* A/B: the winner stands a little taller. */
-    if (group == 2.0) pos.y += near(5) * 0.3;
-    /* Puzzle: one group of four stands solved, and the scroll moves through them. */
+    /* Puzzle: one group after another slides into a row, and the robot is pleased. */
     w = near(7);
-    if (w > 0.0 && group > 0.0) {
-      float lit = 1.0 - smoothstep(0.35, 0.65, abs(clamp(uLocal * 4.0 + 2.0, 1.0, 4.0) - group));
-      pos.z += lit * 0.42 * w;
-      vGlow += lit * 0.28 * w;
-      vTint *= mix(1.0, 0.8 + 0.2 * lit, w);
+    if (w > 0.0) {
+      bool leaving = uFrom == 7;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      float told = through(leaving);
+      if (kind > 40.0 && kind < 57.0) {
+        int tile = int(kind) - 41;
+        vec3 move = MOVES[tile];
+        float k = smoothstep(0.0, 0.55, told - 0.1 - move.z * 0.1);
+        /* Each tile crosses at a depth of its own, so none pass through another. */
+        pos += vec3(move.xy * k, sin(k * 3.1416) * (0.55 + float(tile % 4) * 0.5) * step(0.01, length(move.xy))) * here;
+        vGlow += smoothstep(0.9, 1.0, k) * 0.12 * here;
+      } else if (kind == 60.0) {
+        pos.y += abs(sin(max(told - 0.85, 0.0) * 16.0)) * 0.2 * here;
+      }
+    }
+    /* Parade: everyone marches in step with the scroll, each a beat behind the last. */
+    w = near(8);
+    if (w > 0.0) {
+      bool leaving = uFrom == 8;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      if (kind > 30.0) {
+        float stride = (1.0 - through(leaving)) * 9.4248 + floor(kind - 31.0) * 1.2;
+        pos.y += abs(sin(stride)) * 0.24 * here;
+      }
     }
 
     /* The surface gives slightly under the pointer, and a click passes through once. */

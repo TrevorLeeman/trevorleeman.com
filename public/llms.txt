@@ -10,6 +10,7 @@
 - Consent management (2026): led how MDLinx handles reader privacy choices and built the consent banner.
 - SmartestDoc sponsored campaigns (2024 to 2025): the first campaign met its contracted delivery targets.
 - Experimentation platform (2024, ongoing): brought A/B testing to MDLinx, and the product team now launches its own tests.
+- Claude Code rollout: wrote the budget proposal, showed leadership a prototype, and moved the team over. Reworked prompts cut content generation time in half.
 - Interactive chat product (between 2022 and 2024): unlocked high six figures in deals.
 
 ## Career

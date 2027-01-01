@@ -10,15 +10,11 @@ import { chapters } from './landing/story';
 import { useStory } from './landing/useStory';
 import { LINKEDIN_URL } from '../../lib/links';
 
-/** Scroll distance from one chapter to the next, in svh, and the same beside a chapter that lingers. */
-const STEP = 90;
-const LONG_STEP = 110;
+/** Scroll distance from one chapter to the next, in svh. */
+const STEP = 110;
 
 /** How far down the track each chapter settles, in svh. */
-const STOPS = chapters.reduce<number[]>((stops, chapter, i) => {
-  const long = chapter.lingers || chapters[i - 1]?.lingers;
-  return [...stops, (stops[i - 1] ?? 0) + (long ? LONG_STEP : STEP)];
-}, []);
+const STOPS = chapters.map((_, i) => (i + 1) * STEP);
 
 /**
  * One panel of copy. On stage, every panel shares the same spot and only the

@@ -4,7 +4,7 @@
  * shapes.ts, so the order here and the order there must match.
  *
  * Every chapter adds one skill that the next one builds on: listening, building,
- * selling, measuring, delivering, scaling with AI, and leading. The last chapter returns
+ * selling, measuring, persuading, scaling with AI, and leading. The last chapter returns
  * to the first, so change them as a set.
  *
  * Visitors can land on any chapter from the timeline, so each one must also make
@@ -18,8 +18,6 @@ export type Chapter = {
   title: string;
   body: string;
   skills: string[];
-  /** Its sculpture does something of its own, so it gets more scroll on either side. */
-  lingers?: boolean;
 };
 
 export const chapters: Chapter[] = [
@@ -30,7 +28,6 @@ export const chapters: Chapter[] = [
     title: 'It started with a call for help.',
     body: 'I was the first line of IT support at Everett Community College. The problem people describe is rarely the whole problem, and finding the real one is still where I start.',
     skills: ['Troubleshooting', 'User support'],
-    lingers: true,
   },
   {
     id: 'story-2019',
@@ -39,7 +36,6 @@ export const chapters: Chapter[] = [
     title: 'I built what people needed.',
     body: 'As a web developer at Everett Community College, I found the work that slowed people down and built software to fix it, from a barcode inventory system to a student ID migration across dozens of databases.',
     skills: ['JavaScript', 'PHP', 'SQL Server', 'Linux'],
-    lingers: true,
   },
   {
     id: 'story-2023',
@@ -48,7 +44,6 @@ export const chapters: Chapter[] = [
     title: 'Products that close deals.',
     body: 'For MDLinx, a news site for physicians, I spearheaded an interactive chat product that unlocked high six figures in deals. I also shipped a medical quiz on a fixed deadline, with its sponsorship already sold.',
     skills: ['TypeScript', 'React', 'Next.js'],
-    lingers: true,
   },
   {
     id: 'story-2024',
@@ -61,11 +56,10 @@ export const chapters: Chapter[] = [
   {
     id: 'story-2025',
     year: '2025',
-    place: 'SmartestDoc',
-    title: 'On target the first time.',
-    body: 'I built the sponsored version of SmartestDoc, the medical quiz on MDLinx, end to end: questions, scheduling, stats, ads, and email. Its first campaign met the delivery targets in the contract.',
-    skills: ['Next.js', 'AWS Lambda', 'Google Ad Manager'],
-    lingers: true,
+    place: 'Claude Code at M3 USA',
+    title: 'I sold the room on AI.',
+    body: 'I wrote the budget proposal, showed leadership a 30-minute prototype, and won my team and the wider organization over to Claude Code. I also reworked our AI prompts and cut content generation time in half.',
+    skills: ['Claude Code', 'AI agents', 'Leadership'],
   },
   {
     id: 'story-2026',
@@ -80,7 +74,7 @@ export const chapters: Chapter[] = [
     year: 'Today',
     place: 'Team Lead',
     title: 'Now I lead people and agents.',
-    body: 'I lead the engineers who build MDLinx, a news site for physicians. I moved the team to Claude Code and cut deploys from 47 minutes to 7.',
+    body: 'I lead the engineers who build MDLinx, a news site for physicians. Deploys went from 47 minutes to 7, and open security findings fell by roughly 90%.',
     skills: ['Leadership', 'AI agents', 'Product sense'],
   },
 ];

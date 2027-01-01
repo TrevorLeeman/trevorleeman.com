@@ -69,12 +69,15 @@ type Shot = {
 
 const SCULPTURE: Shot = { reach: 1.04, lift: 1.7, lookY: 2.55, lookX: 0, shift: 0.21, stacked: 1, raise: 0 };
 const SHOTS: Shot[] = Array.from({ length: STAGE_COUNT }, () => SCULPTURE);
-SHOTS[STAGE_COUNT - 1] = { reach: 1.2, lift: 1.7, lookY: 3.1, lookX: 0.4, shift: 0.06, stacked: 1, raise: 0 };
-/* The mark, the help desk, the scanner and its gear, and the deal. */
+/* The mark, the help desk, the scanner and its gear, the deal, the seesaw, the pitch, the puzzle and the parade. */
 SHOTS[0] = { ...SCULPTURE, stacked: 1.3, raise: 0.075 };
 SHOTS[1] = SHOTS[0];
 SHOTS[2] = { ...SCULPTURE, stacked: 1.12, raise: 0.03 };
 SHOTS[4] = { ...SCULPTURE, stacked: 1.24, raise: 0.07 };
+SHOTS[5] = { ...SCULPTURE, stacked: 1.16, raise: 0.05 };
+SHOTS[6] = { ...SCULPTURE, stacked: 1.34, raise: 0.06 };
+SHOTS[7] = { ...SCULPTURE, stacked: 1.18, raise: 0.05 };
+SHOTS[8] = { ...SCULPTURE, stacked: 1.3, raise: 0.08 };
 SHOTS[3] = { ...SCULPTURE, stacked: 1.28, raise: 0.08 };
 
 const ORBIT = -0.34;
@@ -90,8 +93,8 @@ const JUMP = 2;
 const TOO_FAR = 1.4;
 /** Share of the way between two stops where a sculpture simply rests. */
 const REST = 0.14;
-/** The help desk, the scanner, the deal and the campaign rest for longer, since each has something to do while it does. */
-const restAt = (stop: number) => ((stop >= 1 && stop <= 3) || stop === 5 ? HOLD : REST);
+/** Every chapter rests for longer than the landing, since each has something to do while it does. */
+const restAt = (stop: number) => (stop === 0 ? REST : HOLD);
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -354,14 +357,10 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     const stacked = short ? 1 + (shot.stacked - 1) * 0.5 : shot.stacked;
     const raise = short ? shot.raise * 0.2 : shot.raise;
     const reach = base * (tall ? stacked : shot.reach * Math.max(1, 1.72 / camera.aspect));
-    const last = STAGE_COUNT - 1;
-    const onLast = (from === last ? 1 - t : 0) + (to === last ? t : 0);
-    const lookX = tall ? 3.4 * smooth(clamp01(onLast)) : shot.lookX;
-    camera.position.set(lookX + Math.sin(ORBIT) * reach, shot.lookY + shot.lift, Math.cos(ORBIT) * reach);
-    camera.lookAt(lookX, shot.lookY, 0);
+    camera.position.set(shot.lookX + Math.sin(ORBIT) * reach, shot.lookY + shot.lift, Math.cos(ORBIT) * reach);
+    camera.lookAt(shot.lookX, shot.lookY, 0);
     const offsetX = tall ? 0 : -shot.shift * width;
-    /* The last sculpture is the lowest, so it moves up to clear the copy under it. */
-    const offsetY = tall ? height * ((short ? 0.28 + 0.05 * onLast : 0.2 + 0.055 * onLast) + raise) : 0;
+    const offsetY = tall ? height * ((short ? 0.28 : 0.2) + raise) : 0;
     camera.setViewOffset(width, height, offsetX, offsetY, width, height);
     camera.updateMatrixWorld();
     fog.near = reach * 1.02;

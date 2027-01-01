@@ -96,6 +96,10 @@ const REST = 0.14;
 /** Every chapter rests for longer than the landing, since each has something to do while it does. */
 const restAt = (stop: number) => (stop === 0 ? REST : HOLD);
 
+/** The most hops a second, and how many the scroll from one chapter to the next is worth. */
+const MAX_CADENCE = 2;
+const HOPS_PER_STOP = 12;
+
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -216,7 +220,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
   const targets = dataTexture(stages.targets, stages.rows);
   const traits = dataTexture(stages.traits, stages.rows);
-  const palette = Array.from({ length: 18 }, () => new Color());
+  const palette = Array.from({ length: 21 }, () => new Color());
 
   const grid = compact ? new Vector3(44, 76, 0.6) : new Vector3(100, 70, 0.5);
   const uniforms = {
@@ -224,6 +228,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     uTo: { value: 1 },
     uMix: { value: 0 },
     uLocal: { value: 0 },
+    uHop: { value: new Vector2(0, 0) },
     uShock: { value: new Vector3(0, 0, -1) },
     uPalette: { value: palette },
     uTargets: { value: targets },
@@ -313,11 +318,21 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     palette[7].set(dark ? 0xdbe4f3 : 0xf8fafc);
     palette[8].set(0x0b1120);
     /* Skin, hair and clothes, which are the same in both themes but for the darkest. */
-    [0xe3a684, 0xb87a50, 0x6f4029, 0x5b3520, dark ? 0x2a2230 : 0x1d1820, 0xb4b8c2, dark ? 0x2f4280 : 0x22305c].forEach(
-      (color, i) => palette[9 + i].set(color),
-    );
-    palette[16].set(0x8fb28c);
-    palette[17].set(0x4a6bb5);
+    const ink = dark ? [0x2a2230, 0x2f4280, 0x454d60] : [0x1d1820, 0x22305c, 0x343b4a];
+    [
+      0xe3a684,
+      0xc08a62,
+      0xb58a52,
+      0x5b3520,
+      ink[0],
+      0xb4b8c2,
+      ink[1],
+      0xd9532b,
+      0x4a6bb5,
+      0x8c2f45,
+      0xcbb083,
+      ink[2],
+    ].forEach((color, i) => palette[9 + i].set(color));
 
     environment?.dispose();
     const { room, dispose } = buildRoom(dark);
@@ -466,6 +481,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
      mouse wheel and a trackpad feel the same. */
   const lastStop = STAGE_COUNT - 2;
   let at = Math.min(lastStop, getPosition());
+  let before = at;
   let speed = 0;
   let wanted = at;
   let intro = still || at > 0.02 ? 1 : 0;
@@ -518,6 +534,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
       show(jump.from + 1, jump.to + 1, clamp01(jump.age), 0);
       if (jump.age < 1) return true;
       at = jump.to;
+      before = at;
       speed = 0;
       jump = null;
       return true;
@@ -536,6 +553,19 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     return moving;
   };
 
+  /* Hops follow the scroll up to a comfortable pace and never beyond it, however
+     fast it goes. They settle when it stops, so nobody is left in mid-air. */
+  const keepBeat = (dt: number) => {
+    const hop = uniforms.uHop.value;
+    const pace = Math.min(MAX_CADENCE, (Math.abs(at - before) * HOPS_PER_STOP) / dt);
+    before = at;
+    hop.x = (hop.x + pace * dt) % 1;
+    hop.y += (Math.min(1, (pace / MAX_CADENCE) * 1.5) - hop.y) * (1 - Math.exp(-dt * 7));
+    if (hop.y > 0.004) return true;
+    hop.y = 0;
+    return false;
+  };
+
   /* Frames are drawn while something is moving and not otherwise. */
   const tick = (now: number) => {
     const raw = last ? (now - last) / 1000 : 1 / 60;
@@ -552,6 +582,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
     if (raw < 0.25) watchPace(raw);
     let busy = advance(dt);
+    if (keepBeat(dt)) busy = true;
     if (followPointer(dt)) busy = true;
     const shock = uniforms.uShock.value;
     if (shock.z >= 0) {

@@ -10,14 +10,14 @@ const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 const SHARED = /* glsl */ `
   uniform float uMix;       /* 0 to 1 between two sculptures */
   uniform vec3 uShock;      /* x, z, seconds since the click */
-  uniform vec3 uPalette[18];
+  uniform vec3 uPalette[21];
   varying vec3 vTint;
   varying float vGlow;
 
   float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
   vec3 paint(float index) {
     int low = int(floor(index));
-    return mix(uPalette[low], uPalette[min(low + 1, 17)], fract(index));
+    return mix(uPalette[low], uPalette[min(low + 1, 20)], fract(index));
   }
   float ring(float dist) {
     float edge = (dist - uShock.z * 4.2) * 0.8;
@@ -34,6 +34,7 @@ export const BLOCK_PARS = /* glsl */ `
   uniform int uFrom;
   uniform int uTo;
   uniform float uLocal;     /* -0.5 to 0.5 across a stop, 0 when settled on it */
+  uniform vec2 uHop;        /* the beat everyone hops to, in hops, and how high */
   uniform vec4 uPointer;    /* world position, strength */
 
   mat3 gSpin;
@@ -58,6 +59,11 @@ export const BLOCK_PARS = /* glsl */ `
   }
   vec3 window(float turn) {
     return PIVOT + roll(turn - ${SCAN.tilt.toFixed(4)}) * vec3(${SCAN.reach.toFixed(4)}, 0.0, 0.0);
+  }
+
+  /* A hop that trails the beat by a part of a hop. */
+  float hop(float behind) {
+    return abs(sin((uHop.x + behind) * 3.14159)) * uHop.y;
   }
 
   /* How much of the given sculpture is on stage. */
@@ -165,15 +171,15 @@ export const BLOCK_PARS = /* glsl */ `
       if (kind == 80.0) {
         float due = 0.05 + ((leaving ? a.x : b.x) + 1.3) * 0.09;
         gSize *= mix(1.0, smoothstep(due, due + 0.02, told), here);
-      } else if (kind > 30.0 && kind < 75.0 && kind != 35.0) {
-        float who = mod(kind, 10.0) - 1.0;
+      } else if (kind > 30.0 && kind < 77.0) {
+        float who = floor(mod(kind, 10.0)) - 1.0;
         float part = floor(kind / 10.0);
-        float due = 0.4 + who * 0.1 + (who > 2.5 ? 0.12 : 0.0);
+        float due = 0.38 + who * 0.08 + (who > 4.5 ? 0.1 : 0.0);
         float won = smoothstep(due, due + 0.08, told);
         if (part == 4.0 || part == 6.0) gSize *= mix(1.0, 1.0 - won, here);
         if (part == 5.0 || part == 7.0) gSize *= mix(1.0, won, here);
-        /* A hop for joy, and a few more for as long as the scroll goes on. */
-        pos.y += abs(sin(max(told - due, 0.0) * (11.0 + who * 2.0))) * (0.24 - who * 0.03) * step(due, told) * here;
+        /* Hops for joy, for as long as the scroll goes on. */
+        pos.y += hop(who * 0.37) * 0.2 * won * here;
       }
     }
     w = near(3);
@@ -244,7 +250,7 @@ export const BLOCK_PARS = /* glsl */ `
         pos += vec3(move.xy * k, sin(k * 3.1416) * (0.55 + float(tile % 4) * 0.5) * step(0.01, length(move.xy))) * here;
         vGlow += smoothstep(0.9, 1.0, k) * 0.12 * here;
       } else if (kind == 60.0) {
-        pos.y += abs(sin(max(told - 0.85, 0.0) * 16.0)) * 0.2 * here;
+        pos.y += hop(0.0) * 0.22 * smoothstep(0.8, 0.95, told) * here;
       }
     }
     /* Parade: everyone marches in step with the scroll, each a beat behind the last. */
@@ -254,8 +260,7 @@ export const BLOCK_PARS = /* glsl */ `
       float here = leaving ? 1.0 - t : t;
       float kind = leaving ? ta.w : tb.w;
       if (kind > 30.0) {
-        float stride = (1.0 - through(leaving)) * 9.4248 + floor(kind - 31.0) * 1.2;
-        pos.y += abs(sin(stride)) * 0.24 * here;
+        pos.y += hop(floor(kind - 31.0) * 0.38) * 0.24 * here;
       }
     }
 

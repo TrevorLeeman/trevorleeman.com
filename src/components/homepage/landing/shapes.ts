@@ -19,17 +19,14 @@ const PAPER = 7;
 const PRINT = 8;
 const SKIN_LIGHT = 9;
 const SKIN_TAN = 10;
-const BLONDE = 11;
+const SKIN_DEEP = 11;
 const BROWN = 12;
 const BLACK = 13;
 const GRAY = 14;
 const NAVY = 15;
 const RUST = 16;
 const DENIM = 17;
-const BURGUNDY = 18;
-const KHAKI = 19;
-const CHARCOAL = 20;
-const SKIN_DEEP = 21;
+const CHARCOAL = 18;
 
 /** `snug` closes the seams between blocks, for thin pieces that a light behind would shine through. */
 type Paint = { color: number; glow?: number; group?: number; snug?: boolean };
@@ -549,7 +546,7 @@ const deal: Solid = {
 const CORAL = AMBER + 0.55;
 
 type Point = [number, number, number];
-type Hair = 'swept' | 'short' | 'long' | 'curly' | 'scarf' | 'cap' | 'bald';
+type Hair = 'swept' | 'short' | 'long' | 'curly' | 'scarf' | 'bald';
 type Character = { x: number; y?: number; z: number; s: number; color: number; group: number };
 type Person = Character & {
   skin: number;
@@ -563,8 +560,8 @@ type Person = Character & {
   /** What shows at the front of an open jacket. */
   front?: [rows: string[], color: number][];
   plaid?: boolean;
-  /** Frame and lens colours. Clear lenses show the eyes. */
-  glasses?: [frame: number, lens?: number];
+  /** The colour of the frames. */
+  glasses?: number;
   /** Shoulder, elbow and hand of each arm, in units of the person's own height. */
   arms: Point[][];
   armsGroup?: number;
@@ -605,7 +602,7 @@ const hairAt = (c: Person, u: number, h: number, w: number): number | null => {
       /* A part in the middle that falls to the sides. */
       const falls = side > (h < -0.45 ? 0.22 : 0.34);
       if (!(h > 0.42 - side * 0.6 || falls || w < -0.04)) return null;
-      return h < 0.3 && Math.sin(u * 40) > 0.2 ? c.hair + 0.3 : c.hair;
+      return h < 0.3 && Math.sin(u * 40) > 0.2 ? c.hair - 0.3 : c.hair;
     }
     case 'curly': {
       const curl = 0.045 * Math.sin(u * 17) * Math.sin(h * 17) * Math.cos(w * 15);
@@ -617,9 +614,6 @@ const hairAt = (c: Person, u: number, h: number, w: number): number | null => {
       const drape = h < -0.3 && h > -0.72 && Math.hypot(u, w * 1.25) < 0.3 + (-0.3 - h) * 0.3;
       return (!open && near(0.075)) || drape ? c.hair : null;
     }
-    case 'cap':
-      if (h > 0.15 && soft(u, h - 0.14, w, [0.47, 0.46, 0.46]) < 1) return KHAKI;
-      return near(0.03) && w < 0.04 && h > -0.2 ? c.hair : null;
     default:
       return null;
   }
@@ -653,9 +647,6 @@ const person = (c: Person, px: number, py: number, pz: number): Paint | null => 
   const arm = pose(c.arms, c.armsGroup ?? group) ?? (c.raised ? pose(c.raised, c.raisedGroup ?? group) : null);
   if (arm) return arm;
 
-  /* The brim is a part of its own, so that faces are not drawn on the front of it. */
-  if (c.style === 'cap' && h > 0.15 && h < 0.24 && w > 0.3 && (side / 0.4) ** 2.5 + ((w - 0.3) / 0.46) ** 2.5 < 1)
-    return { color: KHAKI, group: group + 0.25 };
   const hair = hairAt(c, u, h, w);
   if (hair !== null) return { color: hair, group, snug: true };
   if (soft(u, h, w, [headWidth, headHeight, 0.4]) < 1) return { color: skin, group, snug: true };
@@ -709,18 +700,13 @@ const screenFace = (c: Character, face: Face) =>
 const FRAMES = ['####.####', '#..###..#', '#..#.#..#', '####.####'];
 const features = (c: Person, face: Face) => {
   const at = [0, HEAD + 0.05];
-  const [frame, lens] = c.glasses ?? [];
   const eyes =
-    frame === undefined
+    c.glasses === undefined
       ? draw(c, face, ['#...#', '#...#'], at, 0.082, PRINT)
       : [
-          ...draw(c, face, FRAMES, at, 0.072, frame),
-          ...(lens === undefined
-            ? [
-                ...draw(c, face, ['#....#...', '#....#...'], [0.072, at[1]], 0.072, PAPER),
-                ...draw(c, face, ['#....#...', '#....#...'], [0.144, at[1]], 0.072, PRINT),
-              ]
-            : draw(c, face, ['##...##', '##...##'], at, 0.072, lens)),
+          ...draw(c, face, FRAMES, at, 0.072, c.glasses),
+          ...draw(c, face, ['#....#...', '#....#...'], [0.072, at[1]], 0.072, PAPER),
+          ...draw(c, face, ['#....#...', '#....#...'], [0.144, at[1]], 0.072, PRINT),
         ];
   return [
     ...eyes,
@@ -770,7 +756,7 @@ const trevor = (c: Person, face: Face) => [
   ...draw(c, face, ['#', '.', '#', '.', '#'], [0, 0.967], 0.066, GRAY),
 ];
 
-/** The people in the room. */
+/** The people in the room, all of them made up. */
 const CURLY = {
   color: RUST,
   skin: SKIN_DEEP,
@@ -778,7 +764,7 @@ const CURLY = {
   style: 'curly' as const,
   brows: BLACK,
   legs: NAVY,
-  glasses: [AMBER] as [number],
+  glasses: AMBER,
   front: [[['#####', '#####', '.###.', '.###.', '.###.', '.###.'], GRAY]] as [string[], number][],
 };
 const SCARF = {
@@ -789,45 +775,25 @@ const SCARF = {
   brows: BROWN,
   legs: NAVY,
 };
-const WAVES = {
-  color: CHARCOAL,
-  skin: SKIN_LIGHT,
-  hair: BLONDE,
-  style: 'long' as const,
-  brows: BLONDE + 0.4,
-  legs: NAVY,
-  front: [[['#####', '#####', '.###.', '.###.', '.###.', '.###.'], GRAY]] as [string[], number][],
-};
-const POINTER = {
-  color: BURGUNDY,
-  skin: SKIN_LIGHT,
-  hair: BROWN,
+const WAVES = { color: AMBER, skin: SKIN_TAN, hair: BLACK, style: 'long' as const, brows: BLACK, legs: DENIM };
+const ELDER = {
+  color: DENIM,
+  skin: SKIN_DEEP,
+  hair: GRAY,
   style: 'bald' as const,
-  legs: NAVY,
-  glasses: [CHARCOAL] as [number],
-  front: [
-    [['###', '###', '###', '###', '###', '###', '###'], CHARCOAL],
-    [['#.....#', '#.....#', '#.....#', '#.....#', '#.....#', '#.....#', '#.....#'], PRINT],
-  ] as [string[], number][],
-};
-const BEARD = {
-  color: NAVY,
-  skin: SKIN_LIGHT + 0.25,
-  hair: BLACK,
-  style: 'short' as const,
-  beard: BLACK,
+  brows: GRAY,
+  beard: GRAY,
   legs: CHARCOAL,
-  glasses: [CHARCOAL] as [number],
-  mug: true,
 };
-const CAP = {
-  color: CHARCOAL,
-  skin: SKIN_TAN,
-  hair: BLACK,
-  style: 'cap' as const,
-  legs: DENIM,
-  glasses: [AMBER, BURGUNDY + 0.15] as [number, number],
-  front: [[['#####', '.###.', '.###.', '.###.', '.###.', '.###.'], PAPER]] as [string[], number][],
+const HOODIE = { color: SIGNAL, skin: SKIN_TAN, hair: BLACK, style: 'short' as const, brows: BLACK, legs: DENIM };
+const SILVER = {
+  color: ROSE,
+  skin: SKIN_LIGHT,
+  hair: GRAY,
+  style: 'short' as const,
+  legs: NAVY,
+  glasses: CHARCOAL,
+  mug: true,
 };
 const LEFT: Point = [-0.42, 1.2, 0];
 const RIGHT: Point = [0.42, 1.2, 0];
@@ -931,18 +897,17 @@ const seesaw: Solid = {
  * mouth, a smile) and ones say whose it is, so the shader can win them over in turn.
  */
 const ME = 90;
+/** How far the crowd lifts me. */
+export const LIFT = 1.42;
 const TYPED = 80;
-const PRESENTER: Person = {
-  ...ME_LOOK,
-  x: -2.28,
-  z: 0.9,
-  s: 1.27,
-  group: ME,
-  arms: [
-    [LEFT, [-0.64, 0.92, 0], [-0.38, 0.72, 0.2]],
-    [RIGHT, [0.66, 1.42, 0.05], [0.74, 1.95, 0.05]],
-  ],
-};
+/** Both arms in the air, which is also how you hold somebody up. */
+const UP: Point[][] = [
+  [LEFT, [-0.66, 1.5, 0], [-0.7, 2.1, 0]],
+  [RIGHT, [0.66, 1.5, 0], [0.7, 2.1, 0]],
+];
+/** Modelled at the top of the lift. Before it I stand on a box at the back. */
+const PRESENTER: Person = { ...ME_LOOK, x: 1.75, y: 2.42, z: 0.45, s: 1.05, group: ME, arms: UP };
+const BOX = { x: [1.1, 2.4], y: PRESENTER.y! - LIFT, z: [-0.35, 0.4] };
 const HIPS: Point[][] = [
   [LEFT, [-0.68, 0.94, 0], [-0.4, 0.7, 0.1]],
   [RIGHT, [0.68, 0.94, 0], [0.4, 0.7, 0.1]],
@@ -951,75 +916,31 @@ const CROSSED: Point[][] = [
   [LEFT, [-0.5, 0.86, 0.16], [0.2, 0.98, 0.38]],
   [RIGHT, [0.5, 0.82, 0.16], [-0.2, 0.84, 0.4]],
 ];
-const FRONT_ROW = { z: 1.3, s: 0.86 };
-const RISER = { x: [-0.5, 3.2], y: 1.42, z: [-0.4, 0.62] };
-const BACK_ROW = { y: RISER.y, z: 0.1, s: 0.86 };
-/** Each takes some convincing, and each shows it in their own way. */
-const SEATS: Omit<Person, 'group'>[] = [
-  {
-    ...SCARF,
-    ...FRONT_ROW,
-    x: -0.66,
-    /* Chin in hand, then a round of applause. */
-    arms: [
-      [LEFT, [-0.5, 0.84, 0.16], [0.1, 0.84, 0.36]],
-      [RIGHT, [0.5, 0.84, 0.3], [0.2, 1.36, 0.46]],
-    ],
-    raised: [
-      [LEFT, [-0.46, 0.9, 0.24], [-0.1, 1.08, 0.46]],
-      [RIGHT, [0.46, 0.9, 0.24], [0.1, 1.08, 0.46]],
-    ],
-  },
-  {
-    ...CURLY,
-    ...BACK_ROW,
-    x: 0.04,
-    arms: CROSSED,
-    raised: [
-      [LEFT, [-0.66, 1.5, 0], [-0.7, 2.1, 0]],
-      [RIGHT, [0.66, 1.5, 0], [0.7, 2.1, 0]],
-    ],
-  },
-  {
-    ...WAVES,
-    ...FRONT_ROW,
-    x: 0.72,
-    arms: HIPS,
-    raised: [HIPS[0], [RIGHT, [0.66, 1.3, 0.2], [0.62, 1.9, 0.3]]],
-  },
-  {
-    ...POINTER,
-    ...BACK_ROW,
-    x: 1.42,
-    /* Thinking it over, then pointing at the sky. */
-    arms: [
-      [LEFT, [-0.5, 0.84, 0.16], [0.1, 0.84, 0.36]],
-      [RIGHT, [0.5, 0.84, 0.3], [0.2, 1.3, 0.46]],
-    ],
-    raised: [[LEFT, [-0.62, 1.55, 0], [-0.56, 2.45, 0]], HIPS[1]],
-  },
-  {
-    ...CAP,
-    ...FRONT_ROW,
-    x: 2.1,
-    arms: CROSSED,
-    raised: [HIPS[0], [RIGHT, [0.7, 1.36, 0.1], [0.7, 1.96, 0.2]]],
-  },
-  {
-    ...BEARD,
-    ...BACK_ROW,
-    x: 2.78,
-    /* A coffee that has gone cold, until there is something to toast. */
-    arms: [HIPS[0], [RIGHT, [0.52, 0.84, 0.14], [0.26, 1.0, 0.36]]],
-    raised: [HIPS[0], [RIGHT, [0.68, 1.46, 0.05], [0.66, 2.0, 0.1]]],
-  },
+const CHIN_IN_HAND: Point[][] = [
+  [LEFT, [-0.5, 0.84, 0.16], [0.1, 0.84, 0.36]],
+  [RIGHT, [0.5, 0.84, 0.3], [0.2, 1.33, 0.46]],
 ];
-const ROOM: Person[] = SEATS.map((member, i) => ({
+/** A coffee that has gone cold, until there is something to toast. */
+const COFFEE: Point[][] = [HIPS[0], [RIGHT, [0.52, 0.84, 0.14], [0.26, 1.0, 0.36]]];
+const ROOM: Person[] = [
+  { ...SCARF, arms: CHIN_IN_HAND },
+  { ...CURLY, arms: CROSSED },
+  { ...WAVES, arms: HIPS },
+  { ...ELDER, arms: CHIN_IN_HAND },
+  { ...HOODIE, arms: CROSSED },
+  { ...SILVER, arms: COFFEE },
+].map((member, i) => ({
   ...member,
+  x: -2.45 + i * 1.03,
+  z: 1,
+  s: 0.92,
+  raised: UP,
   group: 31 + i,
   armsGroup: 41 + i,
   raisedGroup: 51 + i,
 }));
+/** The middle of the screen, and the middle and pixel size of what is typed on it. */
+const SCREEN = { x: 0.2, text: -0.62, size: 0.096 };
 const SHIP_IT = [
   '#......###.#.#.#.###...#.###',
   '.#.....#...#.#.#.#.#...#..#.',
@@ -1032,13 +953,13 @@ const pitch: Solid = {
   min: [-3.1, 0.4, -1],
   max: [3.5, 5.4, 2.0],
   at: (x, y, z) => {
-    const u = x - 0.62;
+    const u = x - SCREEN.x;
     const v = y - 4.06;
     if (z > -0.7 && z < -0.45 && roundedBox(u, v, 2.44, 1.22, 0.16) < 0) {
       const glass = Math.abs(u) < 2.3 && v < 0.8 && v > -1.08;
       return { color: glass ? PRINT : INK, group: glass ? TYPED + 1 : 0, snug: glass };
     }
-    if (x > RISER.x[0] && x < RISER.x[1] && y > 0.5 && y < RISER.y && z > RISER.z[0] && z < RISER.z[1])
+    if (x > BOX.x[0] && x < BOX.x[1] && y > 0.5 && y < BOX.y && z > BOX.z[0] && z < BOX.z[1])
       return { color: INK, group: 0 };
     const me = person(PRESENTER, x, y, z);
     if (me) return me;
@@ -1049,13 +970,13 @@ const pitch: Solid = {
     return null;
   },
   loose: face => {
-    const glass = face(TYPED + 1, 0.62, 3.9);
+    const glass = face(TYPED + 1, SCREEN.text, 4.3);
     return [
       ...trevor(PRESENTER, face),
       ...[ROSE, AMBER, SIGNAL].map((color, i) => ({
-        x: -1.5 + i * 0.3,
+        x: SCREEN.x - 2.12 + i * 0.3,
         y: 5.07,
-        z: face(0, -1.5, 5.07),
+        z: face(0, SCREEN.x - 2.12, 5.07),
         size: 0.18,
         paint: { color, glow: 0.4 },
       })),
@@ -1064,8 +985,8 @@ const pitch: Solid = {
         ...unsure(member, face, member.group + 30),
         ...pleased(member, face, member.group + 40),
       ]),
-      ...pixels(SHIP_IT, [0.62, 4.3, glass], 0.145, { color: PAPER, glow: 0.7, group: TYPED }).map(pixel =>
-        pixel.x < -0.95 ? { ...pixel, paint: { color: CORAL, glow: 0.8 } } : pixel,
+      ...pixels(SHIP_IT, [SCREEN.text, 4.3, glass], SCREEN.size, { color: PAPER, glow: 0.7, group: TYPED }).map(pixel =>
+        pixel.x < SCREEN.text - SCREEN.size * 9 ? { ...pixel, paint: { color: CORAL, glow: 0.8 } } : pixel,
       ),
     ];
   },

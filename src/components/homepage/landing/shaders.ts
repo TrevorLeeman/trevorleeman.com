@@ -1,4 +1,4 @@
-import { HOLD, SCAN, SEESAW, TILE_MOVES } from './shapes';
+import { HOLD, LIFT, SCAN, SEESAW, TILE_MOVES } from './shapes';
 
 const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 
@@ -10,14 +10,14 @@ const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 const SHARED = /* glsl */ `
   uniform float uMix;       /* 0 to 1 between two sculptures */
   uniform vec3 uShock;      /* x, z, seconds since the click */
-  uniform vec3 uPalette[22];
+  uniform vec3 uPalette[19];
   varying vec3 vTint;
   varying float vGlow;
 
   float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
   vec3 paint(float index) {
     int low = int(floor(index));
-    return mix(uPalette[low], uPalette[min(low + 1, 21)], fract(index));
+    return mix(uPalette[low], uPalette[min(low + 1, 18)], fract(index));
   }
   float ring(float dist) {
     float edge = (dist - uShock.z * 4.2) * 0.8;
@@ -171,6 +171,10 @@ export const BLOCK_PARS = /* glsl */ `
       if (kind == 80.0) {
         float due = 0.05 + ((leaving ? a.x : b.x) + 1.3) * 0.09;
         gSize *= mix(1.0, smoothstep(due, due + 0.02, told), here);
+      } else if (kind == 90.0) {
+        /* Once they are all won over, up I go. */
+        float up = smoothstep(0.68, 0.97, told);
+        pos.y += ((up - 1.0) * ${LIFT.toFixed(2)} + hop(0.0) * 0.2 * up) * here;
       } else if (kind > 30.0 && kind < 77.0) {
         float who = floor(mod(kind, 10.0)) - 1.0;
         float part = floor(kind / 10.0);

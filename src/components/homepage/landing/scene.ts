@@ -220,7 +220,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
   const targets = dataTexture(stages.targets, stages.rows);
   const traits = dataTexture(stages.traits, stages.rows);
-  const palette = Array.from({ length: 22 }, () => new Color());
+  const palette = Array.from({ length: 19 }, () => new Color());
 
   const grid = compact ? new Vector3(44, 76, 0.6) : new Vector3(100, 70, 0.5);
   const uniforms = {
@@ -319,21 +319,9 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     palette[8].set(0x0b1120);
     /* Skin, hair and clothes, which are the same in both themes but for the darkest. */
     const ink = dark ? [0x2a2230, 0x2f4280, 0x454d60] : [0x1d1820, 0x22305c, 0x343b4a];
-    [
-      0xe3a684,
-      0xc08a62,
-      0xb58a52,
-      0x5b3520,
-      ink[0],
-      0xb4b8c2,
-      ink[1],
-      0xd9532b,
-      0x4a6bb5,
-      0x8c2f45,
-      0xcbb083,
-      ink[2],
-      0x7a482f,
-    ].forEach((color, i) => palette[9 + i].set(color));
+    [0xe3a684, 0xc08a62, 0x7a482f, 0x5b3520, ink[0], 0xb4b8c2, ink[1], 0xd9532b, 0x4a6bb5, ink[2]].forEach((color, i) =>
+      palette[9 + i].set(color),
+    );
 
     environment?.dispose();
     const { room, dispose } = buildRoom(dark);

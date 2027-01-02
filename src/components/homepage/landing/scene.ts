@@ -52,6 +52,8 @@ type SceneOptions = {
   still: boolean;
   /** The first frame is on screen. */
   onReady: () => void;
+  /** The crew plugged the big battery in, or pulled the plug again. */
+  onPower: (on: boolean) => void;
   onLost: () => void;
 };
 
@@ -97,7 +99,9 @@ const restAt = (stop: number) => (stop === 0 ? WAKE : HOLD);
 /** The most hops a second, and how many the scroll from one chapter to the next is worth. */
 const MAX_CADENCE = 2;
 const HOPS_PER_STOP = 12;
-/** How long the crew keeps fidgeting with nobody around, in milliseconds. */
+/** How much faster everything runs at full scroll. */
+const WOUND_UP = 0.8;
+/** How long the scenes keep busy with nobody around, in milliseconds. */
 const DOZE = 60_000;
 
 /** How far into the story counts as having scrolled: a dozen pixels or so. */
@@ -203,7 +207,16 @@ const readToken = (name: string) => {
   return new Color().setRGB(r / 255, g / 255, b / 255, 'srgb');
 };
 
-export const createScene = ({ container, stages, compact, getPosition, still, onReady, onLost }: SceneOptions) => {
+export const createScene = ({
+  container,
+  stages,
+  compact,
+  getPosition,
+  still,
+  onReady,
+  onPower,
+  onLost,
+}: SceneOptions) => {
   const count = blockCount(compact);
   const sideBySide = window.matchMedia(SIDE_BY_SIDE);
 
@@ -527,6 +540,11 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
   /* The first touch of the scroll plugs the big one in, and going back to the top
      pulls the plug again. Both run on their own clock, so one flick of the wheel is enough. */
   let powered = false;
+  let told = false;
+  const tell = (on: boolean) => {
+    if (on !== told) onPower(on);
+    told = on;
+  };
   const power = (dt: number) => {
     const wakeful = uniforms.uWake.value;
     const { plugged, awake } = CREW.beats;
@@ -541,6 +559,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     wakeful.x = powered ? Math.min(10, before + dt) : Math.max(0, before - dt);
     wakeful.y = smooth(clamp01((wakeful.x - awake + 0.1) / 0.2));
     wakeful.z = Math.min(99, wakeful.z + dt);
+    tell(wakeful.y > 0.5);
     if (before < plugged && wakeful.x >= plugged) {
       wakeful.z = 0;
       uniforms.uShock.value.set(0.66, 0.42, 0);
@@ -603,17 +622,18 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     return false;
   };
 
-  /* The crew fidgets for as long as the landing is up. It dozes off when nobody
-     has scrolled or moved the mouse for a while, so a forgotten tab costs nothing. */
+  /* Every scene keeps busy while it is up, and the scroll winds it up: the clock runs
+     faster for as long as the page is moving. It all dozes off when nobody has scrolled
+     or moved the mouse for a while, so a forgotten tab costs nothing. */
   const passTime = (now: number, dt: number) => {
     const idle = uniforms.uIdle.value;
-    const wantedStrength = lively && intro >= 1 && !jump && at < 0.8 && now - touched < DOZE ? 1 : 0;
+    const wantedStrength = lively && intro >= 1 && !jump && now - touched < DOZE ? 1 : 0;
     idle.y += (wantedStrength - idle.y) * (1 - Math.exp(-dt * 1.8));
     if (!wantedStrength && idle.y < 0.004) {
       idle.y = 0;
       return false;
     }
-    idle.x += dt;
+    idle.x += dt * (1 + uniforms.uHop.value.y * WOUND_UP);
     return true;
   };
 
@@ -627,6 +647,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
       const stop = Math.round(Math.min(lastStop, getPosition())) + 1;
       if (getPosition() > NUDGE) uniforms.uWake.value.set(10, 1, 99);
       else uniforms.uWake.value.set(0, 0, 99);
+      tell(uniforms.uWake.value.y > 0.5);
       show(stop, stop, 0, 0);
       draw();
       frame = 0;

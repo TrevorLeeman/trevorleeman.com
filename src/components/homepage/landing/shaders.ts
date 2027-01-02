@@ -5,8 +5,9 @@ const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 /**
  * GLSL shared by the lit materials and their shadow passes. Every position is a
  * function of where the visitor has scrolled, where they are pointing, or a
- * click that is still fading. The clocks are `uIdle`, for the small movements of
- * the crew on the landing, and `uWake`, for the moment they plug in. Every chapter after it holds still at rest.
+ * click that is still fading. The clocks are `uIdle`, for what each
+ * scene does over and over while it is up, and `uWake`, for the moment the crew plugs in.
+ * The scroll decides what a scene is doing. The clock only keeps it doing it.
  */
 const SHARED = /* glsl */ `
   uniform float uMix;       /* 0 to 1 between two sculptures */
@@ -38,7 +39,7 @@ export const BLOCK_PARS = /* glsl */ `
   uniform vec2 uHop;        /* the beat everyone hops to, in hops, and how high */
   uniform vec4 uPointer;    /* world position, strength */
   uniform vec3 uWake;       /* seconds into plugging in, how awake the big one is, and seconds since the plug went in */
-  uniform vec2 uIdle;       /* the crew's own clock in seconds, and how much of it shows */
+  uniform vec2 uIdle;       /* seconds, which the scroll hurries along, and how much of the idling shows */
 
   mat3 gSpin;
   vec3 gPlace;
@@ -94,6 +95,16 @@ export const BLOCK_PARS = /* glsl */ `
   /* 1 where a member has the cable in hand, and 0 before the next one's hands. */
   float grip(int who, float x) { return 1.0 - smoothstep(0.38, 0.56, abs(x - SPOTS[who])); }
 
+    /* Seconds into something that happens every so often. */
+  float every(float period, float offset) { return fract(uIdle.x / period + offset) * period; }
+  /* A few quick hops, and then a rest. */
+  float skip(float period, float offset, float hops) {
+    float since = every(period, offset) * 2.2;
+    return since < hops ? abs(sin(since * 3.14159)) : 0.0;
+  }
+  /* A swell that runs along a row and leaves the rest alone. */
+  float crest(float at) { float up = max(0.0, sin(at)); return up * up * up; }
+
   /* How much of the given sculpture is on stage. */
   float near(int stage) {
     return (uFrom == stage ? 1.0 - uMix : 0.0) + (uTo == stage ? uMix : 0.0);
@@ -123,7 +134,13 @@ export const BLOCK_PARS = /* glsl */ `
 
     gSize = mix(a.w, b.w, t) * (1.0 - 0.12 * flight);
     vec4 trait = mix(ta, tb, t);
-    float group = t < 0.5 ? ta.w : tb.w;
+        float group = t < 0.5 ? ta.w : tb.w;
+    if (fract(group) > 0.4) {
+      /* Everyone with eyes blinks, each in their own time. */
+      float who = fract(floor(group) * 0.37);
+      float since = every(3.1 + who * 2.6, who);
+      gSize *= 1.0 - smoothstep(0.0, 0.05, since) * (1.0 - smoothstep(0.1, 0.16, since)) * uIdle.y * 0.98;
+    }
     vTint = mix(paint(ta.x), paint(tb.x), t);
     vGlow = trait.y;
 
@@ -134,7 +151,7 @@ export const BLOCK_PARS = /* glsl */ `
     if (w > 0.0) {
       bool leaving = uFrom == 1;
       float here = leaving ? 1.0 - t : t;
-      float kind = leaving ? ta.w : tb.w;
+      float kind = floor(leaving ? ta.w : tb.w);
       vec3 home = leaving ? a.xyz : b.xyz;
       float pushed = smoothstep(0.0, ${CREW.beats.plugged.toFixed(2)}, uWake.x) * ${CREW.gap.toFixed(4)};
       float awake = uWake.y;
@@ -226,25 +243,53 @@ export const BLOCK_PARS = /* glsl */ `
     if (w > 0.0) {
       bool leaving = uFrom == 2;
       float here = leaving ? 1.0 - t : t;
-      float kind = leaving ? ta.w : tb.w;
+      float kind = floor(leaving ? ta.w : tb.w);
       float along = (leaving ? a.x : b.x) * 0.05;
       float solved = smoothstep(1.3 + along, 1.5 + along, through(leaving));
       if (kind == 13.0) gSize *= mix(1.0, 1.0 - solved, here);
       else if (kind == 14.0) gSize *= mix(1.0, solved, here);
       else if (kind == 15.0) vTint = mix(vTint, uPalette[2] * 0.8, solved * here);
+      /* Until it is solved the phone keeps ringing. Afterwards the computer is the one that can't sit still. */
+      vec3 home = leaving ? a.xyz : b.xyz;
+      float live = uIdle.y * here;
+      float ring = every(2.8, 0.0);
+      float ringing = smoothstep(0.0, 0.06, ring) * (1.0 - smoothstep(0.85, 1.0, ring)) * (1.0 - solved) * live;
+      float rattle = sin(uIdle.x * 36.0) * ringing;
+      if (kind == 18.0) pos.x += rattle * 0.018;
+      else if (kind == 19.0) pos += vec3(rattle * 0.03, (0.09 + (home.x - 1.95) * rattle * 0.12) * ringing, 0.0);
+      else if (kind == 20.0) {
+        /* Somebody is typing. */
+        float tap = fract(sin(dot(floor(home.xz * 9.0), vec2(12.9898, 78.233))) * 43758.5453);
+        pos.y -= crest(uIdle.x * 2.3 + tap * 60.0) * 0.06 * live;
+      } else if (home.z > 0.9 && home.y > 2.9) {
+        pos += vec3(rattle * 0.025, sin(uIdle.x * 1.7) * 0.05 * live + 0.05 * ringing, 0.0);
+      } else if (home.y > 1.62 && home.x < 0.95) {
+        float glad = smoothstep(1.35, 1.5, through(leaving));
+        float lean = mix(sin(uIdle.x * 0.9) * 0.016, sin(uIdle.x * 4.4) * 0.03, glad) * live;
+        vec2 off = home.xy - vec2(-0.95, 1.5);
+        pos.xy += (roll(lean) * vec3(off, 0.0)).xy - off;
+        pos.y += abs(sin(uIdle.x * 4.4)) * 0.07 * glad * live;
+        /* The face is the only thing on the glass, and its eyes are the top of it. */
+        float shut = every(3.7, 0.4);
+        if (kind < 14.5 && kind > 12.5 && home.y > 3.5)
+          gSize *= 1.0 - smoothstep(0.0, 0.05, shut) * (1.0 - smoothstep(0.1, 0.16, shut)) * live;
+      }
     }
     /* Deal: the chat makes an offer, the client says yes, they shake, and the coins drop in. */
     w = near(4);
     if (w > 0.0) {
       bool leaving = uFrom == 4;
       float here = leaving ? 1.0 - t : t;
-      float kind = leaving ? ta.w : tb.w;
+      float kind = floor(leaving ? ta.w : tb.w);
       vec3 home = leaving ? a.xyz : b.xyz;
       vec3 to = home;
       float told = through(leaving);
       float agreed = smoothstep(0.43, 0.5, told);
       float shake = smoothstep(0.5, 0.62, told);
-      float pump = hop(0.0) * 0.14 * shake;
+      float live = uIdle.y;
+      /* They go on shaking, in bursts. */
+      float grip = every(3.4, 0.0);
+      float pump = (hop(0.0) * 0.14 + sin(grip * 13.0) * 0.07 * smoothstep(0.0, 0.2, grip) * (1.0 - smoothstep(1.3, 1.7, grip)) * live) * shake;
       float size = 1.0;
       if (kind == 32.0) {
         to += vec3((shake - 1.0) * ${DEAL.arm.toFixed(2)}, pump, 0.0);
@@ -255,6 +300,9 @@ export const BLOCK_PARS = /* glsl */ `
         size = smoothstep(due, due + 0.06, told);
         if (i == 2) size *= 1.0 - smoothstep(0.38, 0.42, told);
         to = mix(SAID[i], home, size);
+        /* Each dot of the typing bubble bounces in turn, and the messages sit lightly. */
+        if (i == 2) to.y += crest(uIdle.x * 5.0 - home.x * 5.0) * 0.07 * live;
+        else to.y += sin(uIdle.x * 1.5 + float(i) * 1.1) * 0.02 * live;
       }
       else if (kind == 41.0) size = 1.0 - smoothstep(0.5, 0.54, told);
       else if (kind == 42.0) {
@@ -270,6 +318,16 @@ export const BLOCK_PARS = /* glsl */ `
         float landed = clamp((told - 0.62 - (before + coin) * 0.0085) / 0.07, 0.0, 1.0);
         to.y += (1.0 - landed * landed) * 1.1;
         size = smoothstep(0.0, 0.3, landed);
+        /* A wave runs along the stacks and lifts the coins apart. */
+        float lifted = crest(uIdle.x * 2.1 - stack * 0.55) * landed * live;
+        to.y += coin * 0.05 * lifted;
+        vGlow += lifted * 0.12 * here;
+      }
+      if (kind == 40.0 || kind == 41.0 || kind > 42.5 && kind < 44.5) {
+        /* He weighs it up, and then nods along. */
+        float head = smoothstep(2.62, 2.8, home.y) * step(0.9, home.x);
+        to.x += sin(uIdle.x * 0.9) * 0.05 * head * (1.0 - agreed) * live;
+        to.y -= (0.5 - 0.5 * cos(uIdle.x * 5.0)) * 0.06 * head * smoothstep(0.0, 0.2, grip) * (1.0 - smoothstep(1.5, 1.9, grip)) * agreed * live;
       }
       gSize *= mix(1.0, size, here);
       pos += (to - home) * here;
@@ -281,25 +339,31 @@ export const BLOCK_PARS = /* glsl */ `
     if (w > 0.0) {
       bool leaving = uFrom == 5;
       float here = leaving ? 1.0 - t : t;
-      float kind = leaving ? ta.w : tb.w;
+      float kind = floor(leaving ? ta.w : tb.w);
       vec3 home = leaving ? a.xyz : b.xyz;
       float told = through(leaving);
       if (kind > 30.0) {
         float tipped = smoothstep(0.4, 0.85, told);
         float launched = smoothstep(0.6, 0.95, told);
         vec3 pivot = ${vec3(SEESAW.pivot)};
-        mat3 tip = roll(-${SEESAW.tilt.toFixed(4)} * tipped);
+        float live = uIdle.y;
+        /* The plank never quite settles. */
+        float angle = -${SEESAW.tilt.toFixed(4)} * tipped + sin(uIdle.x * 1.5) * mix(0.05, 0.025, tipped) * live;
+        mat3 tip = roll(angle);
         vec3 ride = tip * (home - pivot) + pivot;
-        if (kind < 33.5) ride += vec3(-0.1, 0.42, 0.0) * launched;
+        if (kind < 33.5) ride += vec3(-0.1, 0.42 + sin(uIdle.x * 2.3) * 0.1 * live, 0.0) * launched;
         if (kind == 37.0) {
           float due = 0.05 + (home.y - 1.6) * 0.22 + (home.x > 2.45 ? 0.05 : 0.0);
           float landed = clamp((told - due) / 0.16, 0.0, 1.0);
           ride.y += (1.0 - landed * landed) * 1.8;
+          /* Readers jump about in their stacks, the top ones highest. */
+          ride.y += skip(2.4, floor(home.x * 3.0) * 0.21, 2.0) * (0.03 + (home.y - 1.6) * 0.09) * landed * live;
           gSize *= mix(1.0, smoothstep(0.0, 0.3, landed), here);
         }
+        if (kind == 35.0 || kind == 36.0 || kind == 38.0) ride.y += skip(2.4, 0.5, 2.0) * 0.16 * launched * live;
         if (kind == 32.0 || kind == 35.0) gSize *= mix(1.0, 1.0 - launched, here);
         if (kind == 33.0 || kind == 36.0) gSize *= mix(1.0, launched, here);
-        turned = roll(-${SEESAW.tilt.toFixed(4)} * tipped * here);
+        turned = roll(angle * here);
         pos += (ride - home) * here;
       }
     }
@@ -308,7 +372,7 @@ export const BLOCK_PARS = /* glsl */ `
     if (w > 0.0) {
       bool leaving = uFrom == 6;
       float here = leaving ? 1.0 - t : t;
-      float kind = leaving ? ta.w : tb.w;
+      float kind = floor(leaving ? ta.w : tb.w);
       float told = through(leaving);
       if (kind == 80.0) {
         float due = 0.05 + ((leaving ? a.x : b.x) + 1.3) * 0.09;
@@ -316,7 +380,9 @@ export const BLOCK_PARS = /* glsl */ `
       } else if (kind == 90.0) {
         /* Once they are all won over, up I go. */
         float up = smoothstep(0.68, 0.97, told);
-        pos.y += ((up - 1.0) * ${LIFT.toFixed(2)} + hop(0.0) * 0.2 * up) * here;
+        pos.y += ((up - 1.0) * ${LIFT.toFixed(
+          2,
+        )} + (hop(0.0) * 0.2 + abs(sin(uIdle.x * 2.6)) * 0.2 * uIdle.y) * up) * here;
       } else if (kind > 30.0 && kind < 77.0) {
         float who = floor(mod(kind, 10.0)) - 1.0;
         float part = floor(kind / 10.0);
@@ -326,13 +392,17 @@ export const BLOCK_PARS = /* glsl */ `
         if (part == 5.0 || part == 7.0) gSize *= mix(1.0, won, here);
         /* Hops for joy, for as long as the scroll goes on. */
         pos.y += hop(who * 0.37) * 0.2 * won * here;
+        /* Shifting from foot to foot until then, and jumping ever since. */
+        float high = max((leaving ? a.y : b.y) - 0.6, 0.0);
+        pos.x += sin(uIdle.x * mix(0.9, 2.6, won) + who * 1.9) * 0.022 * high * uIdle.y * here;
+        pos.y += skip(1.9, who * 0.29, 2.0) * 0.17 * won * uIdle.y * here;
       }
     }
     w = near(3);
     if (w > 0.0) {
       bool leaving = uFrom == 3;
       float here = leaving ? 1.0 - t : t;
-      float kind = leaving ? ta.w : tb.w;
+      float kind = floor(leaving ? ta.w : tb.w);
       vec3 home = leaving ? a.xyz : b.xyz;
       float stop = through(leaving);
       int from = stop < 1.0 ? 0 : 1;
@@ -340,23 +410,34 @@ export const BLOCK_PARS = /* glsl */ `
       vec3 aim = mix(AIM[from], AIM[from + 1], k);
       vec3 span = mix(SPAN[from], SPAN[from + 1], k);
       float turn = mix(TURN[from], TURN[from + 1], k);
+      /* While it rests it keeps working: the line sweeps over the label and back, and
+         every pass reads it, with a kick from the scanner and a hop from the gear. */
+      float live = uIdle.y;
+      float sweep = sin(uIdle.x * 2.4) * live;
+      vec3 over = span.y > span.x ? vec3(0.13, 0.0, 0.0) : vec3(0.0, 0.17, 0.0);
+      aim += over * sweep;
+      turn += (span.y > span.x ? 0.02 : 0.05) * sweep;
+      float since = every(2.618, 0.0);
+      float beep = exp(-since * 4.0) * live * smoothstep(0.3, 0.0, abs(k - 0.5) < 0.5 ? min(k, 1.0 - k) : 0.0);
+      vec3 float0 = vec3(-beep * 0.07, sin(uIdle.x * 1.3) * 0.06 * live, 0.0);
 
       if (kind == 7.0) {
         float angle = turn - ${SCAN.tilt.toFixed(4)};
         turned = roll(angle * here);
-        pos += (roll(angle) * (home - PIVOT) + PIVOT - home) * here;
+        pos += (roll(angle) * (home - PIVOT) + PIVOT + float0 - home) * here;
+        if (home.y > PIVOT.y + 0.2) vGlow += beep * 0.8 * here;
       } else if (kind == 3.0) {
         vec3 rest = window(0.0);
         float along = (home.x - rest.x) / (AIM[1].x - rest.x);
         float ray = (home.y - mix(rest.y, AIM[1].y, along)) / SPAN[1].y;
-        pos += (mix(window(turn), aim, along) + span * ray - home) * here;
+        pos += (mix(window(turn) + float0, aim, along) + span * ray - home) * here;
       } else if (kind == 8.0) {
         /* Radio arcs: each scan sends them on from the grip to the laptop. */
         vec3 sent = PIVOT + roll(-${SCAN.tilt.toFixed(4)}) * RADIO;
         vec2 way = LAPTOP.xy - sent.xy;
         vec2 dot0 = home.xy - sent.xy;
         float fan = atan(way.x * dot0.y - way.y * dot0.x, dot(way, dot0));
-        float along = fract(length(dot0) / length(way) + stop - 1.0);
+        float along = fract(length(dot0) / length(way) + stop - 1.0 + uIdle.x * 0.382);
         vec3 source = PIVOT + roll(turn - ${SCAN.tilt.toFixed(4)}) * RADIO;
         /* A longer trip gets a narrower fan, so the arcs never spread across the copy. */
         fan *= min(1.0, length(way) / length(LAPTOP.xy - source.xy));
@@ -370,15 +451,19 @@ export const BLOCK_PARS = /* glsl */ `
         float known = smoothstep(row - 0.35, row - 0.05, stop);
         vTint *= mix(1.0, 0.3 + 0.7 * known, here);
         vGlow *= mix(1.0, 0.1 + 0.9 * known, here);
+        /* The row that was just read lights up when the news arrives. */
+        float heard = every(2.618, -0.3);
+        vGlow += exp(-heard * 3.0) * live * (1.0 - smoothstep(0.3, 0.6, abs(float(from) + k - row))) * 0.7 * here;
       } else if (kind >= 4.0 && kind <= 6.0) {
         /* The piece being scanned lights up, with a bright line where the beam lands. */
         float lit = 1.0 - smoothstep(0.25, 0.75, abs(float(from) + k - (kind - 4.0)));
+        pos.y += sin(min(since / 0.3, 1.0) * 3.14159) * 0.07 * live * lit * step(0.0001, beep) * here;
         vec3 off = home - aim;
         float reach = dot(off.xy, normalize(span.xy));
         float beside = dot(off.xy, off.xy) - reach * reach;
         float line = exp(-beside * 260.0) * step(abs(reach), length(span.xy)) * step(-0.35, off.z) * lit * here;
         vTint = mix(vTint * mix(1.0, 0.62 + 0.38 * lit, here), uPalette[4], line);
-        vGlow = vGlow * mix(1.0, 0.4 + 0.6 * lit, here) + (lit * 0.06 + line) * here;
+        vGlow = vGlow * mix(1.0, 0.4 + 0.6 * lit, here) + (lit * (0.06 + beep * 0.22) + line) * here;
       }
     }
     /* Puzzle: one group after another slides into a row, and the agent is pleased. */
@@ -386,7 +471,7 @@ export const BLOCK_PARS = /* glsl */ `
     if (w > 0.0) {
       bool leaving = uFrom == 7;
       float here = leaving ? 1.0 - t : t;
-      float kind = leaving ? ta.w : tb.w;
+      float kind = floor(leaving ? ta.w : tb.w);
       float told = through(leaving);
       if (kind > 40.0 && kind < 57.0) {
         int tile = int(kind) - 41;
@@ -395,8 +480,16 @@ export const BLOCK_PARS = /* glsl */ `
         /* Each tile crosses at a depth of its own, so none pass through another. */
         pos += vec3(move.xy * k, sin(k * 3.1416) * (0.55 + float(tile % 4) * 0.5) * step(0.01, length(move.xy))) * here;
         vGlow += smoothstep(0.9, 1.0, k) * 0.12 * here;
+        /* A ripple crosses the board, corner to corner while it is scrambled and row by row once it is solved. */
+        vec2 spot = vec2(float(tile % 4), float(tile / 4)) + move.xy * k / 1.1;
+        float ripple = crest(uIdle.x * 1.9 - mix(spot.x + spot.y, spot.x * 0.6 - spot.y * 1.57, k) * 0.8) * uIdle.y * here;
+        pos.z += ripple * 0.22;
+        vGlow += ripple * 0.14;
       } else if (kind == 60.0) {
-        pos.y += hop(0.0) * 0.22 * smoothstep(0.8, 0.95, told) * here;
+        float done = smoothstep(0.8, 0.95, told);
+        float high = max((leaving ? a.y : b.y) - 0.7, 0.0);
+        pos.y += (hop(0.0) * 0.22 * done + skip(mix(5.0, 2.2, done), 0.0, 2.0) * 0.2 * uIdle.y) * here;
+        pos.x += sin(uIdle.x * 1.3) * 0.03 * high * uIdle.y * here;
       }
     }
     /* Parade: everyone marches in step with the scroll, each a beat behind the last. */
@@ -404,9 +497,21 @@ export const BLOCK_PARS = /* glsl */ `
     if (w > 0.0) {
       bool leaving = uFrom == 8;
       float here = leaving ? 1.0 - t : t;
-      float kind = leaving ? ta.w : tb.w;
+      float kind = floor(leaving ? ta.w : tb.w);
       if (kind > 30.0) {
-        pos.y += hop(floor(kind - 31.0) * 0.38) * 0.24 * here;
+        float place = (kind - 31.0) * 0.38;
+        vec3 home = leaving ? a.xyz : b.xyz;
+        pos.y += hop(place) * 0.24 * here;
+        /* Marching on the spot, leaning into each step. */
+        float stride = (uIdle.x * 1.15 + place) * 3.14159;
+        pos.y += abs(sin(stride)) * 0.12 * uIdle.y * here;
+        pos.x += cos(stride) * 0.016 * max(home.y - 0.6, 0.0) * uIdle.y * here;
+        /* The flag flies from its pole. */
+        if (abs(fract(leaving ? ta.w : tb.w) - 0.25) < 0.01) {
+          float out0 = clamp((2.56 - home.x) / 1.6, 0.0, 1.0);
+          float wave = uIdle.x * 4.2 - out0 * 5.0;
+          pos += vec3(0.0, sin(wave) * 0.07, cos(wave) * 0.2) * out0 * uIdle.y * here;
+        }
       }
     }
 

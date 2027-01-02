@@ -56,6 +56,8 @@ type Solid = {
   loose?: (face: Face) => Voxel[];
 };
 type Voxel = { x: number; y: number; z: number; paint: Paint; size?: number };
+/** Added to the group of anything that blinks. The shader drops it again before it asks whose block it is. */
+const BLINKS = 0.5;
 /** How far forward the given group reaches at a spot, which moves a little with the size of the blocks. */
 type Face = (group: number, x: number, y: number) => number;
 
@@ -109,6 +111,8 @@ const PROBLEM = 13;
 const SOLVED = 14;
 const MOOD = 15;
 const PHONE = 18;
+const HANDSET = 19;
+const KEY = 20;
 
 const SAD = ['##.....##', '##.....##', '.........', '.........', '..#####..', '.#.....#.', '#.......#'];
 const GLAD = ['##.....##', '##.....##', '.........', '.........', '#.......#', '.#.....#.', '..#####..'];
@@ -144,9 +148,10 @@ const helpDesk: Solid = {
     const px = x - 1.95;
     const pz = z - 0.95;
     const handset = y - 1.78 - 0.1 * Math.cos(px * 2.4);
-    if (Math.abs(px) < 0.98 && Math.abs(pz + 0.16) < 0.21 && Math.abs(handset) < 0.15) return { color: INK };
+    if (Math.abs(px) < 0.98 && Math.abs(pz + 0.16) < 0.21 && Math.abs(handset) < 0.15)
+      return { color: INK, group: HANDSET };
     if (Math.abs(Math.abs(px) - 0.76) < 0.23 && Math.abs(pz + 0.16) < 0.25 && y > 1.42 && y < 1.85)
-      return { color: INK };
+      return { color: INK, group: HANDSET };
     if (Math.abs(px) < 0.9 - (y - 0.5) * 0.24 && pz > -0.45 && pz < 0.5 && y > 0.5 && y < 1.5)
       return { color: ACCENT + 0.1, group: PHONE };
 
@@ -181,14 +186,14 @@ const helpDesk: Solid = {
         y: 0.98 + ky,
         z: face(PHONE, 1.95, 0.98),
         size: 0.17,
-        paint: { color: PAPER, glow: 0.1 },
+        paint: { color: PAPER, glow: 0.1, group: PHONE },
       })),
       ...keys(12, 3, 0.235).map(([kx, kz]) => ({
         x: MONITOR[0] + kx,
         y: 0.74,
         z: 1.3 + kz,
         size: 0.18,
-        paint: { color: INK },
+        paint: { color: INK, group: KEY },
       })),
     ];
   },
@@ -657,7 +662,7 @@ const draw = (
 };
 const screenFace = (c: Character, face: Face) => [
   ...[
-    ...draw(c, face, ['#..#', '#..#'], [0, 1.72], 0.115, SIGNAL),
+    ...draw(c, face, ['#..#', '#..#'], [0, 1.72], 0.115, SIGNAL, c.group + BLINKS),
     ...draw(c, face, ['#..#', '.##.'], [0, 1.49], 0.075, SIGNAL),
   ].map(pixel => ({ ...pixel, paint: { ...pixel.paint, glow: 0.8 } })),
   ...draw(c, face, ['.#.', '###', '.#.'], [0, 1.02], 0.09, PAPER),
@@ -669,8 +674,24 @@ const shirtFront = (c: Person, face: Face) =>
 const features = (c: Person, face: Face) => {
   const fine = c.lips !== undefined;
   return [
-    ...draw(c, face, fine ? ['##...##', '.#...#.'] : ['#...#', '#...#'], [0, HEAD + 0.04], fine ? 0.07 : 0.076, PRINT),
-    ...draw(c, face, ['#....#'], [-0.008, HEAD + (fine ? 0.02 : 0.07)], fine ? 0.056 : 0.061, PAPER).map(glint => ({
+    ...draw(
+      c,
+      face,
+      fine ? ['##...##', '.#...#.'] : ['#...#', '#...#'],
+      [0, HEAD + 0.04],
+      fine ? 0.07 : 0.076,
+      PRINT,
+      c.group + BLINKS,
+    ),
+    ...draw(
+      c,
+      face,
+      ['#....#'],
+      [-0.008, HEAD + (fine ? 0.02 : 0.07)],
+      fine ? 0.056 : 0.061,
+      PAPER,
+      c.group + BLINKS,
+    ).map(glint => ({
       ...glint,
       z: glint.z + 0.05 * c.s,
       size: 0.032 * c.s,
@@ -725,7 +746,7 @@ const ME_LOOK = {
   head: [0.37, 0.55] as [number, number],
 };
 const trevor = (c: Person, face: Face) => [
-  ...draw(c, face, ['#...#', '#...#'], [0, HEAD + 0.05], 0.082, PRINT),
+  ...draw(c, face, ['#...#', '#...#'], [0, HEAD + 0.05], 0.082, PRINT, c.group + BLINKS),
   ...draw(c, face, ['#'], [0, HEAD - 0.08], 0.11, c.skin),
   ...draw(c, face, ['..##...##..', '####...####'], [0, HEAD + 0.215], 0.054, BROWN),
   /* Thick, squared off above the lip, and no wider than the smile under it. */
@@ -971,8 +992,8 @@ const deal: Solid = {
     return [
       /* The phone's face, at the top of the chat. */
       ...[-0.3, 0.3].flatMap(dx => [
-        { x: CHAT_X + dx, y: 4.52, z: glass, size: 0.32, paint: { color: PAPER, glow: 0.3, group: CHAT } },
-        { x: CHAT_X + dx + 0.06, y: 4.5, z: glass + 0.12, size: 0.15, paint: { color: PRINT, group: CHAT } },
+        { x: CHAT_X + dx, y: 4.52, z: glass, size: 0.32, paint: { color: PAPER, glow: 0.3, group: CHAT + BLINKS } },
+        { x: CHAT_X + dx + 0.06, y: 4.5, z: glass + 0.12, size: 0.15, paint: { color: PRINT, group: CHAT + BLINKS } },
       ]),
       ...pixels(['#.....#', '.#####.'], [CHAT_X, 4.17, glass], 0.08, { color: PAPER, glow: 0.5, group: CHAT }),
       ...pixels(['.#######.', '#########', '#########', '.#######.'], [dots[0], dots[1], glass], 0.11, {
@@ -1059,8 +1080,14 @@ const seesaw: Solid = {
     const look = ([cx, cy]: number[], group: number) => {
       const front = face(group, cx, cy);
       return [-0.21, 0.21].flatMap(dx => [
-        { x: cx + dx, y: cy, z: front, size: 0.32, paint: { color: PAPER, glow: 0.3, group } },
-        { x: cx + dx + 0.03, y: cy - 0.02, z: front + 0.12, size: 0.15, paint: { color: PRINT, group } },
+        { x: cx + dx, y: cy, z: front, size: 0.32, paint: { color: PAPER, glow: 0.3, group: group + BLINKS } },
+        {
+          x: cx + dx + 0.03,
+          y: cy - 0.02,
+          z: front + 0.12,
+          size: 0.15,
+          paint: { color: PRINT, group: group + BLINKS },
+        },
       ]);
     };
     const mouth = (rows: string[], [cx, cy]: number[], body: number, group: number) =>

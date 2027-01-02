@@ -108,12 +108,22 @@
      from below on phones, where the copy sits under the sculpture, and comes in
      from the left everywhere else. */
   .story-scrim {
-    background: linear-gradient(to top, rgb(var(--color-canvas)) 22%, rgb(var(--color-canvas) / 0.82) 42%, transparent 62%);
+    background: linear-gradient(
+      to top,
+      rgb(var(--color-canvas)) 22%,
+      rgb(var(--color-canvas) / 0.82) 42%,
+      transparent 62%
+    );
   }
 
   @media (min-width: 640px) and (min-aspect-ratio: 1/1) {
     .story-scrim {
-      background: linear-gradient(to right, rgb(var(--color-canvas) / 0.9), rgb(var(--color-canvas) / 0.6) 32%, transparent 58%);
+      background: linear-gradient(
+        to right,
+        rgb(var(--color-canvas) / 0.9),
+        rgb(var(--color-canvas) / 0.6) 32%,
+        transparent 58%
+      );
     }
   }
 
@@ -121,6 +131,30 @@
      durations shrink as they go, an accelerando rather than a metronome. The
      last tier lands at 0.96s and NOTHING new starts until 1.06s. That 100ms
      rest is deliberate; do not close it. CSS-only, runs on first paint. */
+  /* The half of the headline that runs off the big battery. The charge crosses it
+     from the left when the plug goes in, and drains back out when it is pulled.
+     The padding keeps descenders inside the painted box. */
+  .charge {
+    margin-bottom: -0.14em;
+    padding: 0 0.06em 0.14em 0;
+    background: linear-gradient(
+        90deg,
+        rgb(var(--color-signal)) 45.4%,
+        rgb(var(--color-ink)) 50%,
+        rgb(var(--color-muted)) 54.6%
+      )
+      100% 0 / 220% 100% no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    transition: background-position 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .charge-on {
+    background-position: 0 0;
+    transition-duration: 0.9s;
+  }
+
   .rise-eyebrow {
     animation: rise-sm 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
   }

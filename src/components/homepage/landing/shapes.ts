@@ -588,8 +588,11 @@ const person = (c: Person, px: number, py: number, pz: number): Paint | null => 
     }
     return null;
   };
-  const arm = pose(c.arms, c.armsGroup ?? group) ?? (c.raised ? pose(c.raised, c.raisedGroup ?? group) : null);
-  if (arm) return arm;
+  const lowered = pose(c.arms, c.armsGroup ?? group);
+  const raised = c.raised ? pose(c.raised, c.raisedGroup ?? group) : null;
+  /* Both poses start at the shoulder. What they share stays with the body, or it would leave with the first pose. */
+  if (lowered && raised) return { ...raised, group };
+  if (lowered || raised) return lowered ?? raised;
 
   const hair = hairAt(c, u, h, w);
   if (hair !== null) return { color: hair, group, snug: true };
@@ -935,10 +938,15 @@ const BUYER: Person = {
 };
 const [[BUYER_LEFT]] = posed(CHAIRMAN, [[LEFT]]);
 const HAND_AT = [HANDS[0] + 0.3 - BUYER.x, HANDS[1] - 0.5, HANDS[2] - BUYER.z].map(v => v / BUYER.s) as Point;
+/** His upper arm stays put, and the forearm below it changes from the chin to the handshake. */
+const BUYER_ELBOW: Point = [-0.64, 0.86, 0.16];
+/** Where the forearm that shakes begins and ends, left to right, so the shader can bend it at the elbow. */
+export const FOREARM = [BUYER_ELBOW[0], HAND_AT[0]].map(u => BUYER.x + u * BUYER.s);
 
-/** One sleeve and its hand, for an arm that comes and goes by itself. */
+/** One sleeve and its hand, for an arm that comes and goes by itself. In the body's own group it is only the sleeve. */
 const sleeve = (c: Person, [x, y, z]: Point, points: Point[], group: number): Paint | null => {
   const p = [(x - c.x) / c.s, (y - 0.5) / c.s, (z - c.z) / c.s];
+  if (group === c.group) return polyline(p, points) < 0.115 ? { color: c.color, group } : null;
   const hand = points[points.length - 1];
   if (
     segment(
@@ -982,8 +990,9 @@ const deal: Solid = {
   max: [3.4, 5.3, 1.3],
   at: (x, y, z) =>
     chatPhone(x, y, z) ??
-    sleeve(BUYER, [x, y, z], [BUYER_LEFT, [-0.6, 0.84, 0.24], [-0.14, 1.28, 0.48]], DOUBT) ??
-    sleeve(BUYER, [x, y, z], [BUYER_LEFT, [-0.68, 0.96, 0.06], HAND_AT], SHAKE) ??
+    sleeve(BUYER, [x, y, z], [BUYER_LEFT, BUYER_ELBOW], CLIENT) ??
+    sleeve(BUYER, [x, y, z], [BUYER_ELBOW, [-0.14, 1.28, 0.48]], DOUBT) ??
+    sleeve(BUYER, [x, y, z], [BUYER_ELBOW, HAND_AT], SHAKE) ??
     briefcase(x, y, z) ??
     person(BUYER, x, y, z),
   loose: face => {

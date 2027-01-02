@@ -31,10 +31,15 @@ const BLOND = 19;
 const CHESTNUT = 20;
 const CAMEL = 21;
 const IVORY = 22;
-const FOREST = 23;
+const TEAL = 23;
 
 const ONYX = 24;
-export const PALETTE_SIZE = 25;
+const ORANGE = 25;
+const CRIMSON = 26;
+const PLUM = 27;
+const MARIGOLD = 28;
+const OLIVE = 29;
+export const PALETTE_SIZE = 30;
 
 /** `snug` closes the seams between blocks, for thin pieces that a light behind would shine through. */
 type Paint = { color: number; glow?: number; group?: number; snug?: boolean };
@@ -471,6 +476,8 @@ type Person = Character & {
   plaid?: boolean;
   /** Broad in the shoulder, or narrow at the waist. */
   build?: 'athletic' | 'slim';
+  /** Sleeves of another color, as under a vest. */
+  sleeves?: number;
   /** A roll neck, in this color. */
   neck?: number;
   /** A coat that hangs below the waist, open at the front. */
@@ -572,7 +579,7 @@ const person = (c: Person, px: number, py: number, pz: number): Paint | null => 
         if (Math.hypot(mu, mw) < 0.13 && Math.abs(mv) < 0.15) return { color: PAPER, glow: 0.1, group: armsGroup };
       }
       if (Math.hypot(u - hand[0], v - hand[1], w - hand[2]) < 0.125) return { color: skin, group: armsGroup };
-      if (polyline([u, v, w], arms[i]) < 0.105) return { color: cloth, group: armsGroup };
+      if (polyline([u, v, w], arms[i]) < 0.105) return { color: c.sleeves ?? cloth, group: armsGroup };
     }
     return null;
   };
@@ -595,7 +602,7 @@ const person = (c: Person, px: number, py: number, pz: number): Paint | null => 
     c.coat &&
     v > 0.17 &&
     v <= 0.5 &&
-    side > 0.06 &&
+    side > (w > 0 ? 0.19 : 0.06) &&
     (side / (0.33 + (0.5 - v) * 0.12)) ** 3 + Math.abs(w / 0.26) ** 3 < 1
   )
     return { color: c.color, group };
@@ -741,6 +748,10 @@ const trevor = (c: Person, face: Face) => [
 const SHIRT = ['#####', '#####', '.###.', '.###.', '..#..', '..#..'];
 const LAPELS = ['#.......#', '#.......#', '.#.....#.', '.#.....#.', '..#...#..', '...#.#...', '....#....'];
 const SQUARE = ['.........', '.........', '.........', '.......##'];
+const TIE = ['#', '#', '#', '#', '#', '#', '#'];
+/** The suit inside an open overcoat, and every other row of a striped tee. */
+const SUIT = Array.from({ length: 9 }, () => '#######');
+const STRIPES = ['.....', ...Array.from({ length: 9 }, (_, row) => (row % 2 ? '.....' : '#####'))];
 const TEE = ['.###.', ...Array.from({ length: 9 }, () => '#####')];
 const SCRUBS = Array.from({ length: 9 }, () => '#####');
 const SCOPE = ['#.....#', '#.....#', '#.....#', '.#...#.', '..###..', '...#...', '...#...'];
@@ -749,7 +760,7 @@ type Look = Omit<Person, 'x' | 'z' | 's' | 'group' | 'arms'>;
 const MAN = { build: 'athletic' as const, head: [0.375, 0.49] as [number, number], hair: BLACK, brows: BLACK };
 const WOMAN = { build: 'slim' as const, head: [0.355, 0.475] as [number, number], style: 'waves' as const, lips: ROSE };
 
-/** Everyone I work with in these scenes, all of them made up. */
+/** Everyone I work with in these scenes, all of them made up. No two wear the same color, so a crowd reads as people. */
 const SURGEON: Look = {
   ...MAN,
   color: PAPER,
@@ -757,15 +768,15 @@ const SURGEON: Look = {
   skin: SKIN_TAN,
   style: 'quiff',
   stubble: true,
-  legs: FOREST,
+  legs: TEAL,
   front: [
-    [SCRUBS, FOREST],
+    [SCRUBS, TEAL],
     [SCOPE, CHARCOAL],
   ],
 };
 const FOUNDER: Look = {
   ...WOMAN,
-  color: ONYX,
+  color: CRIMSON,
   skin: SKIN_LIGHT,
   hair: BLOND,
   brows: CAMEL,
@@ -774,52 +785,54 @@ const FOUNDER: Look = {
 };
 const CLOSER: Look = {
   ...MAN,
-  color: NAVY,
+  color: PLUM,
   skin: SKIN_DEEP,
   style: 'fade',
-  legs: NAVY,
+  legs: PLUM,
   front: [
     [SHIRT, PAPER],
     [LAPELS, ONYX],
-    [SQUARE, PAPER],
+    [SQUARE, MARIGOLD],
   ],
 };
 const CLIMBER: Look = {
   ...MAN,
-  color: FOREST,
-  neck: FOREST,
+  color: ORANGE,
+  sleeves: IVORY,
+  neck: IVORY,
   skin: SKIN_LIGHT,
   hair: CHESTNUT,
   brows: CHESTNUT,
   style: 'crop',
   stubble: true,
-  legs: CHARCOAL,
-  front: [[['#', '#', '#', '#'], PAPER]],
+  legs: DENIM,
+  front: [[Array.from({ length: 11 }, () => '#'), CHARCOAL]],
 };
 const ARCHITECT: Look = {
   ...MAN,
-  color: CAMEL,
+  color: OLIVE,
   skin: SKIN_TAN,
   beard: BLACK,
   style: 'quiff',
-  legs: ONYX,
-  front: [[TEE, ONYX]],
+  legs: CAMEL,
+  front: [
+    [TEE, PAPER],
+    [STRIPES, NAVY],
+  ],
 };
 const STRATEGIST: Look = {
   ...WOMAN,
-  color: FOREST,
+  color: MARIGOLD,
   skin: SKIN_LIGHT,
   hair: CHESTNUT,
   brows: CHESTNUT,
-  legs: ONYX,
-  front: [
-    [SHIRT, IVORY],
-    [LAPELS, ONYX],
-  ],
+  legs: DENIM,
+  front: [[TEE, PAPER]],
 };
 const CHAIRMAN: Look = {
   ...MAN,
-  color: NAVY,
+  color: CAMEL,
+  coat: true,
   skin: SKIN_LIGHT,
   hair: SILVER,
   brows: CHARCOAL,
@@ -827,9 +840,9 @@ const CHAIRMAN: Look = {
   stubble: true,
   legs: NAVY,
   front: [
+    [SUIT, NAVY],
     [SHIRT, PAPER],
-    [LAPELS, ONYX],
-    [SQUARE, SKY],
+    [TIE, CRIMSON],
   ],
 };
 
@@ -890,7 +903,7 @@ const WORDS = [
   ['##..###.###.#...#', '#.#.#...#.#.#...#', '#.#.##..###.#...#', '#.#.#...#.#.#....', '##..###.#.#.###.#'],
 ];
 
-/** The client, in a suit, with a briefcase. */
+/** The client, in an overcoat and a tie, with a briefcase. */
 const BUYER: Person = {
   ...CHAIRMAN,
   x: 1.9,

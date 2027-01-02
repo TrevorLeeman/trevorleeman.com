@@ -37,7 +37,7 @@ export const BLOCK_PARS = /* glsl */ `
   uniform float uLocal;     /* -0.5 to 0.5 across a stop, 0 when settled on it */
   uniform vec2 uHop;        /* the beat everyone hops to, in hops, and how high */
   uniform vec4 uPointer;    /* world position, strength */
-  uniform vec2 uWake;       /* seconds since the crew was told to plug in, and how awake the big one is */
+  uniform vec3 uWake;       /* seconds into plugging in, how awake the big one is, and seconds since the plug went in */
   uniform vec2 uIdle;       /* the crew's own clock in seconds, and how much of it shows */
 
   mat3 gSpin;
@@ -87,7 +87,7 @@ export const BLOCK_PARS = /* glsl */ `
     float up = turn < 0.9 ? abs(sin(turn / 0.9 * 6.2832)) * (1.0 - turn * 0.5) : 0.0;
     float again = fract(uIdle.x / 2.6 + who * 0.43) * 2.6;
     up = max(up, again < 0.9 ? abs(sin(again / 0.9 * 6.2832)) * (1.0 - again * 0.5) * 1.3 * uWake.y : 0.0);
-    float since = max(uWake.x - ${CREW.beats.plugged.toFixed(2)}, 0.0);
+    float since = uWake.z;
     float joy = abs(sin((since * 1.7 + who * 0.3) * 3.14159)) * smoothstep(0.0, 0.25, since) * exp(-since * 0.75) * 0.34;
     return vec2(sin(beat) * 0.035 * high, sin(beat * 2.0) * 0.01 * high + up * 0.12) * uIdle.y + vec2(0.0, joy);
   }
@@ -188,7 +188,7 @@ export const BLOCK_PARS = /* glsl */ `
       } else if (kind >= 20.0 && kind <= 26.0) {
         /* Slow breaths while it sleeps. It fills up green from the bottom, then bounces and waves both arms. */
         float breath = sin(uIdle.x * 1.25) * uIdle.y;
-        float since = max(uWake.x - ${(CREW.beats.awake - 0.15).toFixed(2)}, 0.0);
+        float since = max(uWake.z - ${(CREW.beats.awake - CREW.beats.plugged - 0.15).toFixed(2)}, 0.0);
         float bounce = sin(since * 8.5) * exp(-since * 1.7) * 5.0;
         float high = max(home.y - 1.02, 0.0);
         if (home.y > 1.0) {

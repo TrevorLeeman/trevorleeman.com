@@ -232,7 +232,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     uMix: { value: 0 },
     uLocal: { value: 0 },
     uHop: { value: new Vector2(0, 0) },
-    uWake: { value: new Vector2(0, 0) },
+    uWake: { value: new Vector3(0, 0, 99) },
     uIdle: { value: new Vector2(0, 0) },
     uShock: { value: new Vector3(0, 0, -1) },
     uPalette: { value: palette },
@@ -327,10 +327,20 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     [0xe3a684, 0xc08a62, 0x7a482f, 0x5b3520, ink[0], 0xb4b8c2, ink[1], 0xc4c8d0, 0x4a6bb5, ink[2]].forEach((color, i) =>
       palette[9 + i].set(color),
     );
-    /* Blond, chestnut, camel, ivory, forest and onyx. */
-    [0xd9b067, 0x6f4023, 0xb98657, dark ? 0xe9dfcf : 0xe2d3bb, 0x1d6350, dark ? 0x2b3144 : 0x191c26].forEach(
-      (color, i) => palette[19 + i].set(color),
-    );
+    /* Blond, chestnut, camel, ivory, teal, onyx, orange, crimson, plum, marigold and olive. */
+    [
+      0xd9b067,
+      0x6f4023,
+      0xb98657,
+      dark ? 0xe9dfcf : 0xe2d3bb,
+      0x1f8f88,
+      dark ? 0x2b3144 : 0x191c26,
+      0xe0662b,
+      0xb4243c,
+      0x6f3fa8,
+      0xe5a82e,
+      0x76803a,
+    ].forEach((color, i) => palette[19 + i].set(color));
 
     environment?.dispose();
     const { room, dispose } = buildRoom(dark);
@@ -514,19 +524,28 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     show(low + 1, low + 2, clamp01((through - restAt(low)) / (1 - restAt(low) - restAt(low + 1))), at - Math.round(at));
   };
 
-  /* The first touch of the scroll plugs the big one in. From there it runs on its
-     own clock, so one flick of the wheel is enough, and it stays on for good. */
+  /* The first touch of the scroll plugs the big one in, and going back to the top
+     pulls the plug again. Both run on their own clock, so one flick of the wheel is enough. */
   let powered = false;
   const power = (dt: number) => {
     const wakeful = uniforms.uWake.value;
-    if (!powered) powered = intro >= 1 && !jump && at < 0.6 && getPosition() > NUDGE;
-    if (!powered || wakeful.x > 9) return false;
-    const before = wakeful.x;
-    wakeful.x += dt;
     const { plugged, awake } = CREW.beats;
+    const place = getPosition();
+    if (powered && place < NUDGE / 2) {
+      powered = false;
+      /* Everything is in place by now, so there is no more than this to undo. */
+      wakeful.x = Math.min(wakeful.x, awake + 0.2);
+    } else if (!powered) powered = intro >= 1 && !jump && at < 0.6 && place > NUDGE;
+
+    const before = wakeful.x;
+    wakeful.x = powered ? Math.min(10, before + dt) : Math.max(0, before - dt);
     wakeful.y = smooth(clamp01((wakeful.x - awake + 0.1) / 0.2));
-    if (before < plugged && wakeful.x >= plugged) uniforms.uShock.value.set(0.66, 0.42, 0);
-    return true;
+    wakeful.z = Math.min(99, wakeful.z + dt);
+    if (before < plugged && wakeful.x >= plugged) {
+      wakeful.z = 0;
+      uniforms.uShock.value.set(0.66, 0.42, 0);
+    }
+    return wakeful.x !== before;
   };
 
   /** Moves the story along by one frame and says whether it is still moving. */
@@ -606,7 +625,8 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
     if (still) {
       const stop = Math.round(Math.min(lastStop, getPosition())) + 1;
-      if (getPosition() > NUDGE) uniforms.uWake.value.set(10, 1);
+      if (getPosition() > NUDGE) uniforms.uWake.value.set(10, 1, 99);
+      else uniforms.uWake.value.set(0, 0, 99);
       show(stop, stop, 0, 0);
       draw();
       frame = 0;

@@ -1,4 +1,4 @@
-import { CREW, DEAL, HOLD, LIFT, PALETTE_SIZE, SCAN, SEESAW, TILE_MOVES } from './shapes';
+import { CREW, DEAL, FOREARM, HOLD, LIFT, PALETTE_SIZE, SCAN, SEESAW, TILE_MOVES } from './shapes';
 
 const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 
@@ -307,7 +307,8 @@ export const BLOCK_PARS = /* glsl */ `
       else if (kind == 41.0) size = 1.0 - smoothstep(0.5, 0.54, told);
       else if (kind == 42.0) {
         size = smoothstep(0.5, 0.54, told);
-        to.y += pump;
+        /* The hand goes all the way, and the elbow stays on the arm. */
+        to.y += pump * clamp((home.x - (${FOREARM[0].toFixed(4)})) / ${(FOREARM[1] - FOREARM[0]).toFixed(4)}, 0.0, 1.0);
       }
       else if (kind == 43.0) size = 1.0 - agreed;
       else if (kind == 44.0) size = agreed;

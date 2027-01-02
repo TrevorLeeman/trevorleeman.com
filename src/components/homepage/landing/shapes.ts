@@ -87,60 +87,6 @@ const pixels = (rows: string[], [cx, cy, z]: number[], size: number, paint: Pain
       ),
   );
 
-/** One beat, as x and height from the middle of the bar. */
-const HEARTBEAT = [
-  [-3, 0],
-  [-1.6, 0],
-  [-1.42, 0.14],
-  [-1.22, 0],
-  [-1.05, -0.14],
-  [-0.78, 0.42],
-  [-0.48, -0.36],
-  [-0.3, 0],
-  [0, 0.16],
-  [0.2, 0],
-  [2, 0],
-];
-
-/** The mark from public/icon.svg: a T with a cursor at its foot, which together also make the L. */
-const mark: Solid = {
-  min: [-2.8, 0.4, -0.8],
-  max: [2.8, 5.3, 0.8],
-  at: (x, y, z) => {
-    if (Math.abs(z) > 0.62) return null;
-    /* Back into the icon's own units, with its foot just off the floor. */
-    const u = x / 0.225 + 16;
-    const v = 26 - (y - 0.6) / 0.225;
-    if (u > 17 && u < 28 && v > 21.7 && v < 26) return { color: SIGNAL, glow: 0.55, group: 1 };
-    const bar = u > 4 && u < 21 && v > 6 && v < 11;
-    const stem = u > 10 && u < 15 && v > 6 && v < 26;
-    if (!bar && !stem) return null;
-    return { color: ACCENT + clamp01((u - 4) / 30 + (v - 6) / 55) };
-  },
-  /* A heartbeat runs across the bar, for the physicians the work is for. */
-  loose: face => {
-    const size = 0.1;
-    const front = face(0, 0, 4.2);
-    const height = (x: number) => {
-      const at = HEARTBEAT.findIndex(point => point[0] > x);
-      const [[ax, ay], [bx, by]] = [HEARTBEAT[at - 1], HEARTBEAT[at]];
-      return ay + ((by - ay) * (x - ax)) / (bx - ax);
-    };
-    return Array.from({ length: 34 }, (_, i) => -2.43 + i * size).flatMap(x => {
-      /* Each column reaches to where the next one starts, so the steep parts have no gaps. */
-      const [from, to] = [Math.round(height(x) / size), Math.round(height(x + size) / size)];
-      const rows = Math.max(1, Math.abs(to - from));
-      return Array.from({ length: rows }, (_, j) => ({
-        x,
-        y: 4.5 + (from + j * Math.sign(to - from)) * size,
-        z: front,
-        size,
-        paint: { color: PAPER, glow: 0.75 },
-      }));
-    });
-  },
-};
-
 /** Pixels that say the problem, pixels that say it is solved, and the surfaces that change color between them. */
 const PROBLEM = 13;
 const SOLVED = 14;
@@ -493,7 +439,7 @@ const scanner: Solid = {
   ],
 };
 
-/** Coral, for robots: halfway from amber to rose. */
+/** Coral: halfway from amber to rose. */
 const CORAL = AMBER + 0.55;
 
 type Point = [number, number, number];
@@ -613,20 +559,29 @@ const person = (c: Person, px: number, py: number, pz: number): Paint | null => 
   return v < 0.5 && Math.hypot(side - 0.17, w) < 0.135 ? { color: c.legs, group } : null;
 };
 
-/** A robot of the same height: a screen for a face, and an antenna. */
-const robot = (c: Character, px: number, py: number, pz: number): Paint | null => {
+/** An agent of about the same height: one of the batteries from the landing, with a screen for a face. */
+const cellOf = (c: Character): Cell => ({
+  x: c.x,
+  y: 0.5 + 0.3 * c.s,
+  z: c.z,
+  r: 0.5 * c.s,
+  h: 1.85 * c.s,
+  jacket: c.color,
+  base: NAVY,
+  group: c.group,
+});
+const agent = (c: Character, px: number, py: number, pz: number): Paint | null => {
+  const body = cell(cellOf(c), px, py, pz);
+  if (body) return body;
   const u = Math.abs(px - c.x) / c.s;
   const v = (py - 0.5) / c.s;
   const w = (pz - c.z) / c.s;
-  const group = c.group;
-  if (v < 0 || v > 2.6 || u > 0.75 || Math.abs(w) > 0.42) return null;
-  if (Math.hypot(u, v - 2.45, w) < 0.13) return { color: SIGNAL, glow: 0.7, group };
-  if (u < 0.06 && Math.abs(w) < 0.06 && v > 2.05) return { color: INK, group };
-  if (Math.abs(w) < 0.36 && roundedBox(u, v - 1.68, 0.56, 0.4, 0.1) < 0)
-    return { color: w > 0.22 && u < 0.43 && Math.abs(v - 1.68) < 0.27 ? PRINT : c.color, group };
-  if (v > 0.36 && v < 1.22 && u < 0.42 && Math.abs(w) < 0.28) return { color: c.color, group };
-  if (v <= 0.36 && u > 0.08 && u < 0.4 && Math.abs(w) < 0.24) return { color: INK, group };
-  return v > 0.55 && v < 1.12 && u >= 0.42 && u < 0.62 && Math.abs(w) < 0.16 ? { color: INK, group } : null;
+  const { group } = c;
+  if (v < 0 || v > 1.4 || u > 0.85 || Math.abs(w) > 0.5) return null;
+  if (v < 0.17 && Math.hypot(u - 0.24, v * 1.1, (w - 0.07) * 0.75) < 0.18) return { color: INK, group };
+  if (v < 0.36 && Math.hypot(u - 0.24, w) < 0.075) return { color: CHARCOAL, group };
+  if (Math.hypot(u - 0.68, v - 0.72, w - 0.14) < 0.125) return { color: INK, group };
+  return segment([u, v, w], [0.5, 1.2, 0], [0.68, 0.78, 0.12]) < 0.075 ? { color: CHARCOAL, group } : null;
 };
 
 /** Fine pixels laid on a character, at a height measured in its own units. */
@@ -642,11 +597,13 @@ const draw = (
   const [x, y] = [c.x + dx * c.s, (c.y ?? 0.5) + v * c.s];
   return pixels(rows, [x, y, face(c.group, x, y)], size * c.s, { color, group });
 };
-const screenFace = (c: Character, face: Face) =>
-  [
-    ...draw(c, face, ['#..#', '#..#'], [0, 1.76], 0.12, SIGNAL),
-    ...draw(c, face, ['#..#', '.##.'], [0, 1.53], 0.075, SIGNAL),
-  ].map(pixel => ({ ...pixel, paint: { ...pixel.paint, glow: 0.8 } }));
+const screenFace = (c: Character, face: Face) => [
+  ...[
+    ...draw(c, face, ['#..#', '#..#'], [0, 1.63], 0.115, SIGNAL),
+    ...draw(c, face, ['#..#', '.##.'], [0, 1.4], 0.075, SIGNAL),
+  ].map(pixel => ({ ...pixel, paint: { ...pixel.paint, glow: 0.8 } })),
+  ...draw(c, face, ['.#.', '###', '.#.'], [0, 1.02], 0.09, PAPER),
+];
 
 const FRAMES = ['####.####', '#..###..#', '#..#.#..#', '####.####'];
 const features = (c: Person, face: Face) => {
@@ -1115,7 +1072,7 @@ const ICONS = [
   ['..#..', '.###.', '#####', '#####', '.###.'],
 ];
 const TILE = 41;
-const PUZZLE_ROBOT = 60;
+const PUZZLE_AGENT = 60;
 const TILE_PITCH = 1.1;
 const tileAt = (row: number, col: number) => [-0.55 + (col - 1.5) * TILE_PITCH, 3.05 + (row - 1.5) * TILE_PITCH];
 
@@ -1130,13 +1087,13 @@ export const TILE_MOVES = BOARD.flatMap((tiles, row) =>
     return [toX - x, toY - y, group - 1];
   }),
 );
-const SUPERVISOR: Character = { x: 2.3, z: 1.1, s: 1.05, color: CORAL, group: PUZZLE_ROBOT };
+const SUPERVISOR: Character = { x: 2.3, z: 1.1, s: 1.05, color: CORAL, group: PUZZLE_AGENT };
 
 const board: Solid = {
   min: [-3, 0.4, -0.4],
   max: [3.1, 5.4, 1.6],
   at: (x, y, z) => {
-    const helper = robot(SUPERVISOR, x, y, z);
+    const helper = agent(SUPERVISOR, x, y, z);
     if (helper) return helper;
     if (Math.abs(z) > 0.24) return null;
     const col = Math.floor((x + 0.55) / TILE_PITCH + 2);
@@ -1174,8 +1131,8 @@ const LEADER: Person = {
   ],
 };
 const AGENTS: Character[] = [
-  { x: 0.1, z: 0.1, s: 1.0, color: CORAL, group: 32 },
-  { x: -1.75, z: -1.3, s: 0.96, color: CORAL, group: 34 },
+  { x: 0.1, z: 0.1, s: 1.0, color: ROSE, group: 32 },
+  { x: -1.75, z: -1.3, s: 0.96, color: ACCENT, group: 34 },
 ];
 const PEOPLE: Person[] = [
   { ...WAVES, x: -0.85, z: -0.6, s: 0.98, group: 33, arms: STRIDE },
@@ -1195,8 +1152,8 @@ const parade: Solid = {
       const paint = person(walker, x, y, z);
       if (paint) return paint;
     }
-    for (const agent of AGENTS) {
-      const paint = robot(agent, x, y, z);
+    for (const member of AGENTS) {
+      const paint = agent(member, x, y, z);
       if (paint) return paint;
     }
     return null;
@@ -1205,12 +1162,283 @@ const parade: Solid = {
     ...trevor(LEADER, face),
     ...pixels(FLAG_T, [1.66, 4.7, face(FLAG, 1.7, 4.7)], 0.13, { color: PAPER, glow: 0.4, group: FLAG }),
     ...pixels(['###', '###'], [2.05, 4.44, face(FLAG, 1.7, 4.7)], 0.13, { color: SIGNAL, glow: 0.8, group: FLAG }),
-    ...AGENTS.flatMap(agent => screenFace(agent, face)),
+    ...AGENTS.flatMap(member => screenFace(member, face)),
     ...PEOPLE.flatMap(walker => [...features(walker, face), ...pleased(walker, face, walker.group)]),
   ],
 };
 
-const SOLIDS = [mark, helpDesk, scanner, deal, seesaw, pitch, board, parade];
+/** Share of the way to the first chapter that the landing spends plugging in and waking up. */
+export const WAKE = 0.34;
+
+/**
+ * The landing, and the joke in its headline: agents included, like batteries.
+ * It picks up where the LinkedIn banner leaves off. The crew has brought the
+ * cable over from the mark, the plug is an inch from the socket, and the scroll
+ * does the rest. The shader moves every part, so both sides share these numbers.
+ */
+export const CREW = {
+  /** How far the plug has left to go. */
+  gap: 0.3,
+  /** Where the charge starts and where it ends up. */
+  run: [-3.3, 0.7],
+  /** Who stands where along the cable, by the last digit of their group. */
+  spots: [0, -0.7, -1.66, -2.66],
+};
+const SLEEPER = 20;
+const ASLEEP = 21;
+const AWAKE = 22;
+const CABLE = 29;
+/** A member's body is in this group plus their number, and their eyes in the next ten. */
+const MEMBER = 30;
+const EYES = 40;
+
+/** A round cell, standing at `y`. Everything else is in its own units. */
+type Cell = { x: number; y: number; z: number; r: number; h: number; jacket: number; base: number; group: number };
+const SLEEPY: Cell = { x: 1.8, y: 1.02, z: -0.1, r: 1.12, h: 3.55, jacket: NAVY, base: CHARCOAL, group: SLEEPER };
+const PLUGGER: Cell = {
+  x: CREW.spots[1],
+  y: 0.86,
+  z: 0.3,
+  r: 0.46,
+  h: 2.05,
+  jacket: ACCENT,
+  base: NAVY,
+  group: MEMBER + 1,
+};
+const STUBBY: Cell = {
+  x: CREW.spots[3],
+  y: 0.78,
+  z: 0.62,
+  r: 0.42,
+  h: 1.12,
+  jacket: ROSE,
+  base: NAVY,
+  group: MEMBER + 3,
+};
+/** The 9-volt is a box, with its two terminals for ears. */
+const NINE = { x: CREW.spots[2], y: 0.84, z: 0.2, w: 0.42, d: 0.3, h: 1.45, group: MEMBER + 2 };
+
+/** Where a battery's face is, and half its height, as shares of the battery. */
+const FACE = { at: 0.66, tall: 0.17 };
+const cell = (c: Cell, px: number, py: number, pz: number): Paint | null => {
+  const [u, w] = [px - c.x, pz - c.z];
+  const v = (py - c.y) / c.h;
+  const from = Math.hypot(u, w);
+  const { group } = c;
+  if (v < 0 || from > c.r * 1.1) return null;
+  /* The button on top. */
+  if (v > 1) return v < 1 + (c.r * 0.3) / c.h && from < c.r * 0.36 ? { color: GRAY, group, snug: true } : null;
+  /* A screen for a face, which stands a little proud of the curve. */
+  const screen = Math.abs(u) < c.r * 0.74 && Math.abs(v - FACE.at) < FACE.tall;
+  if (screen && w > 0) return w < c.r * 0.98 ? { color: w > c.r * 0.5 ? PRINT : c.jacket, group, snug: true } : null;
+  if (from > c.r) return null;
+  if (v < 0.05 || v > 0.95) return from < c.r * 0.95 ? { color: GRAY, group, snug: true } : null;
+  if (v < 0.25) return { color: c.base, group, snug: true };
+  if (v < 0.285) return { color: SIGNAL, glow: 0.45, group, snug: true };
+  return { color: c.jacket, group, snug: true };
+};
+
+const nine = (px: number, py: number, pz: number): Paint | null => {
+  const [u, v, w] = [px - NINE.x, (py - NINE.y) / NINE.h, pz - NINE.z];
+  const { group } = NINE;
+  if (v < 0) return null;
+  if (v > 1) {
+    const ear = Math.hypot(Math.abs(u) - NINE.w * 0.52, w);
+    return v < 1.13 && ear < 0.13 ? { color: GRAY, group, snug: true } : null;
+  }
+  if (Math.abs(u) > NINE.w || Math.abs(w) > NINE.d) return null;
+  if (v < 0.05 || v > 0.95) return { color: GRAY, group, snug: true };
+  if (Math.abs(u) < NINE.w * 0.78 && Math.abs(v - FACE.at) < FACE.tall && w > NINE.d - 0.15)
+    return { color: PRINT, group, snug: true };
+  if (v < 0.25) return { color: NAVY, group, snug: true };
+  return { color: v < 0.285 ? PAPER : AMBER, group, snug: true };
+};
+
+const PLUG: Point = [-0.02, 2.42, 0.42];
+/** From the cursor in the mark, hand over hand, to the back of the plug. */
+const CORD: Point[] = [
+  [-3.2, 0.66, -0.3],
+  [-3.1, 0.62, 0.0],
+  [-3.2, 0.9, 0.5],
+  [-3.14, 1.6, 0.7],
+  [-2.96, 2.22, 0.68],
+  [-2.66, 2.44, 0.6],
+  [-2.34, 2.34, 0.5],
+  [-2.0, 2.5, 0.34],
+  [-1.66, 2.76, 0.22],
+  [-1.34, 2.44, 0.05],
+  [-0.98, 1.95, -0.3],
+  [-0.3, 2.1, -0.15],
+  [-0.14, 2.36, 0.3],
+  PLUG,
+];
+/** Shoulder, elbow and hand of each arm, and hip and foot of each leg. */
+const ARMS: [number, Point[]][] = [
+  [
+    MEMBER + 1,
+    [
+      [-0.28, 1.95, 0.45],
+      [-0.18, 2.02, 0.6],
+      [0.02, 2.36, 0.5],
+    ],
+  ],
+  [
+    MEMBER + 1,
+    [
+      [-1.12, 1.95, 0.35],
+      [-1.3, 1.72, 0.45],
+      [-1.24, 1.42, 0.55],
+    ],
+  ],
+  [
+    MEMBER + 2,
+    [
+      [-2.06, 1.65, 0.25],
+      [-2.2, 2.05, 0.35],
+      [-2.0, 2.46, 0.36],
+    ],
+  ],
+  [
+    MEMBER + 2,
+    [
+      [-1.26, 1.65, 0.25],
+      [-1.14, 2.05, 0.2],
+      [-1.34, 2.42, 0.07],
+    ],
+  ],
+  [
+    MEMBER + 3,
+    [
+      [-3.06, 1.36, 0.66],
+      [-3.2, 1.75, 0.72],
+      [-2.98, 2.18, 0.7],
+    ],
+  ],
+  [
+    MEMBER + 3,
+    [
+      [-2.26, 1.36, 0.66],
+      [-2.12, 1.75, 0.66],
+      [-2.34, 2.3, 0.52],
+    ],
+  ],
+  [
+    SLEEPER + 4,
+    [
+      [2.9, 2.6, 0.1],
+      [3.16, 2.2, 0.3],
+      [3.1, 1.7, 0.4],
+    ],
+  ],
+  [
+    SLEEPER + 5,
+    [
+      [2.9, 2.6, 0.1],
+      [3.2, 2.95, 0.3],
+      [3.22, 3.6, 0.4],
+    ],
+  ],
+];
+const LEGS: [number, Point][] = [
+  [MEMBER + 1, [-0.9, 0.5, 0.36]],
+  [MEMBER + 1, [-0.44, 0.5, 0.36]],
+  [MEMBER + 2, [-1.86, 0.5, 0.26]],
+  [MEMBER + 2, [-1.46, 0.5, 0.26]],
+  [MEMBER + 3, [-2.86, 0.5, 0.66]],
+  [MEMBER + 3, [-2.46, 0.5, 0.66]],
+];
+
+const crew: Solid = {
+  min: [-4.5, 0.4, -1.3],
+  max: [3.4, 5.2, 1.4],
+  at: (x, y, z) => {
+    /* The mark from public/icon.svg, and its cursor, which is where the power comes from. */
+    if (x < -3.0 && y < 2 && Math.abs(z + 0.35) < 0.17) {
+      const u = (x + 3.74) / 0.058 + 16;
+      const v = 26 - (y - 0.5) / 0.058;
+      if (u > 17 && u < 28 && v > 20.5 && v < 26) return { color: SIGNAL, glow: 0.55, group: 1 };
+      if ((u > 4 && u < 21 && v > 6 && v < 11) || (u > 10 && u < 15 && v > 6 && v < 26)) return { color: INK };
+    }
+
+    /* The plug: a grip, a collar, and two prongs on the way to the socket. */
+    const along = x - PLUG[0];
+    const off = Math.hypot(y - PLUG[1], z - PLUG[2]);
+    if (along > 0 && along < 0.34 && off < 0.19)
+      return { color: along > 0.26 ? SIGNAL : INK, glow: along > 0.26 ? 0.4 : 0.05, group: MEMBER + 1, snug: true };
+    if (along > 0 && along < 0.52 && Math.abs(Math.abs(y - PLUG[1]) - 0.09) < 0.045 && Math.abs(z - PLUG[2]) < 0.06)
+      return { color: GRAY, group: MEMBER + 1, snug: true };
+
+    for (const [group, points] of ARMS) {
+      const hand = points[points.length - 1];
+      const big = group < MEMBER ? 1.5 : 1;
+      if (Math.hypot(x - hand[0], y - hand[1], z - hand[2]) < 0.115 * big) return { color: INK, group, snug: true };
+      if (polyline([x, y, z], points) < 0.058 * big) return { color: CHARCOAL, group, snug: true };
+    }
+    for (const [group, [fx, fy, fz]] of LEGS) {
+      if (y < 0.66 && Math.hypot(x - fx, (y - fy) * 1.1, (z - fz - 0.05) * 0.75) < 0.15) return { color: INK, group };
+      if (y < 0.95 && Math.hypot(x - fx, z - fz) < 0.06) return { color: CHARCOAL, group };
+    }
+    if (x < 0.1 && polyline([x, y, z], CORD) < 0.062) return { color: INK, glow: 0.05, group: CABLE, snug: true };
+
+    const body = cell(PLUGGER, x, y, z) ?? cell(STUBBY, x, y, z) ?? nine(x, y, z);
+    if (body) return body;
+
+    /* The big one, on its charger, with a socket in its side. */
+    if (Math.hypot(y - PLUG[1], z - PLUG[2]) < 0.27 && x > 0.66 && x < 1.1) return { color: GRAY, snug: true };
+    const big = cell(SLEEPY, x, y, z);
+    if (big) return big;
+    return y < 1.02 && roundedBox(x - SLEEPY.x, z - SLEEPY.z, 1.42, 1.18, 0.3) < 0 ? { color: INK, snug: true } : null;
+  },
+  loose: face => {
+    const lit = (color: number, group: number, glow = 0.8): Paint => ({ color, glow, group });
+    const on = (c: { x: number; y: number; h: number; group: number }, v: number, dx = 0) => [
+      c.x + dx,
+      c.y + v * c.h,
+      face(c.group, c.x + dx, c.y + v * c.h),
+    ];
+    const plus = (c: { x: number; y: number; h: number; group: number }, size: number, v = 0.39, dx = 0) =>
+      pixels(['.#.', '###', '.#.'], on(c, v, dx), size, lit(PAPER, c.group, 0.25));
+    const smile = ['#...#', '.###.'];
+    const look = (
+      c: { x: number; y: number; h: number; group: number },
+      eyes: string[],
+      mouth: string[],
+      size: number,
+    ) => [
+      ...pixels(eyes, on(c, 0.71), size, lit(SIGNAL, c.group + EYES - MEMBER)),
+      ...pixels(mouth, on(c, 0.58), size, lit(SIGNAL, c.group)),
+    ];
+    const snore = ['####', '...#', '..#.', '.#..', '#...', '####'];
+    const front = SLEEPY.z + 1.18;
+    return [
+      ...look(PLUGGER, ['.#...#.', '#.#.#.#'], smile, 0.072),
+      ...look(NINE, ['#..#', '#..#'], ['##', '##'], 0.09),
+      ...look(STUBBY, ['#....#.', '#...#.#'], smile, 0.066),
+      ...plus(PLUGGER, 0.085),
+      ...plus(NINE, 0.07, 0.4, 0.2),
+      ...pixels(['###'], on(NINE, 0.4, -0.2), 0.07, lit(PAPER, NINE.group, 0.25)),
+      ...plus(STUBBY, 0.07),
+      ...plus(SLEEPY, 0.16),
+      ...pixels(['#..#...#..#', '.##.....##.'], on(SLEEPY, 0.69), 0.115, lit(SIGNAL, ASLEEP, 0.45)),
+      ...pixels(['###'], on(SLEEPY, 0.57), 0.115, lit(SIGNAL, ASLEEP, 0.45)),
+      ...pixels(['.##.....##.', '#..#...#..#'], on(SLEEPY, 0.71), 0.115, lit(SIGNAL, AWAKE)),
+      ...pixels(['#.....#', '.#...#.', '..###..'], on(SLEEPY, 0.585), 0.115, lit(SIGNAL, AWAKE)),
+      ...[0, 1, 2].flatMap(i =>
+        pixels(snore, [0.72 - i * 0.48, 4.62 + i * 0.3, 0.3], 0.052 + i * 0.016, lit(SIGNAL, 23, 0.5)),
+      ),
+      /* The charge: one amber light until the power is on, then four green ones. */
+      ...[0, 1, 2, 3].flatMap(i => {
+        const at = [SLEEPY.x - 0.48 + i * 0.32, 0.77, front];
+        return [
+          ...pixels(['##', '##'], at, 0.085, i ? { color: GRAY, group: ASLEEP } : lit(AMBER, ASLEEP)),
+          ...pixels(['##', '##'], at, 0.085, lit(SIGNAL, AWAKE)),
+        ];
+      }),
+    ];
+  },
+};
+
+const SOLIDS = [crew, helpDesk, scanner, deal, seesaw, pitch, board, parade];
 
 /** Stage 0 is the blocks waiting under the floor, before anything is built. */
 export const STAGE_COUNT = SOLIDS.length + 1;

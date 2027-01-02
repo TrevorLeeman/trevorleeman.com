@@ -1,4 +1,4 @@
-import { DEAL, HOLD, LIFT, SCAN, SEESAW, TILE_MOVES } from './shapes';
+import { CREW, DEAL, HOLD, LIFT, SCAN, SEESAW, TILE_MOVES, WAKE } from './shapes';
 
 const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 
@@ -104,8 +104,43 @@ export const BLOCK_PARS = /* glsl */ `
 
     /* The mark's cursor. */
     if (group == 1.0) vGlow += near(1) * 0.3;
+    /* Crew: the scroll pushes the plug home, the charge runs down the cable, and the big one wakes. */
+    float w = near(1);
+    if (w > 0.0) {
+      bool leaving = uFrom == 1;
+      float here = leaving ? 1.0 - t : t;
+      float kind = leaving ? ta.w : tb.w;
+      vec3 home = leaving ? a.xyz : b.xyz;
+      float told = leaving ? clamp((uLocal + step(uLocal, -0.0001)) * ${(1 / WAKE).toFixed(4)}, 0.0, 1.0) : 0.0;
+      float pushed = smoothstep(0.0, 0.34, told) * ${CREW.gap.toFixed(4)};
+      float awake = smoothstep(0.62, 0.74, told);
+      if (kind == 29.0) {
+        float along = clamp((home.x - (${CREW.run[0].toFixed(4)})) / ${(CREW.run[1] - CREW.run[0]).toFixed(
+  4,
+)}, 0.0, 1.0);
+        float sent = mix(0.12, 1.25, smoothstep(0.28, 0.64, told));
+        float lit = 1.0 - smoothstep(sent - 0.16, sent, along);
+        vTint = mix(vTint, uPalette[2], lit * 0.85 * here);
+        vGlow += lit * 0.5 * here;
+        pos.x += pushed * smoothstep(-1.1, -0.2, home.x) * here;
+        /* It goes up and down with the two who hold it overhead. */
+        float nine = home.x - (${CREW.spots[2].toFixed(4)}), stubby = home.x - (${CREW.spots[3].toFixed(4)});
+        float held = smoothstep(1.2, 2.2, home.y);
+        pos.y += (hop(0.0) * exp(-nine * nine * 5.0) + hop(0.4) * exp(-stubby * stubby * 5.0)) * 0.2 * awake * held * here;
+      } else if (kind > 30.0) {
+        float who = mod(kind, 10.0);
+        if (who == 1.0) pos.x += pushed * here;
+        else pos.y += hop((who - 2.0) * 0.4) * 0.2 * awake * here;
+        /* Eyes go to the pointer. */
+        if (kind > 40.0) {
+          vec2 look = uPointer.xy - home.xy;
+          pos.xy += look / (length(look) + 0.8) * 0.075 * uPointer.w * here;
+        }
+      } else if (kind == 21.0 || kind == 23.0 || kind == 24.0) gSize *= mix(1.0, 1.0 - awake, here);
+      else if (kind == 22.0 || kind == 25.0) gSize *= mix(1.0, awake, here);
+    }
     /* Help desk: scrolling on from the call solves it, left to right. */
-    float w = near(2);
+    w = near(2);
     if (w > 0.0) {
       bool leaving = uFrom == 2;
       float here = leaving ? 1.0 - t : t;
@@ -264,7 +299,7 @@ export const BLOCK_PARS = /* glsl */ `
         vGlow = vGlow * mix(1.0, 0.4 + 0.6 * lit, here) + (lit * 0.06 + line) * here;
       }
     }
-    /* Puzzle: one group after another slides into a row, and the robot is pleased. */
+    /* Puzzle: one group after another slides into a row, and the agent is pleased. */
     w = near(7);
     if (w > 0.0) {
       bool leaving = uFrom == 7;

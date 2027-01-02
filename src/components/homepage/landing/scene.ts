@@ -35,7 +35,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { blockCount } from './loadStages';
 import type { Stages } from './loadStages';
-import { HOLD, STAGE_COUNT, TEXTURE_WIDTH } from './shapes';
+import { HOLD, STAGE_COUNT, TEXTURE_WIDTH, WAKE } from './shapes';
 import { BLOCK_PARS, FINISH, FLOOR_PARS } from './shaders';
 
 type Uniforms = Record<string, IUniform>;
@@ -69,8 +69,8 @@ type Shot = {
 
 const SCULPTURE: Shot = { reach: 1.04, lift: 1.7, lookY: 2.55, lookX: 0, shift: 0.21, stacked: 1, raise: 0 };
 const SHOTS: Shot[] = Array.from({ length: STAGE_COUNT }, () => SCULPTURE);
-/* The mark, the help desk, the scanner and its gear, the deal, the seesaw, the pitch, the puzzle and the parade. */
-SHOTS[0] = { ...SCULPTURE, stacked: 1.3, raise: 0.075 };
+/* The crew, the help desk, the scanner and its gear, the deal, the seesaw, the pitch, the puzzle and the parade. */
+SHOTS[0] = { ...SCULPTURE, reach: 1.14, lookX: -0.42, shift: 0.222, stacked: 1.5, raise: 0.075 };
 SHOTS[1] = SHOTS[0];
 SHOTS[2] = { ...SCULPTURE, stacked: 1.12, raise: 0.03 };
 SHOTS[4] = { ...SCULPTURE, stacked: 1.24, raise: 0.07 };
@@ -91,10 +91,8 @@ const INTRO = 2.4;
 const JUMP = 2;
 /** Farther than this from the target, the scene stops following the scroll and waits to jump. */
 const TOO_FAR = 1.4;
-/** Share of the way between two stops where a sculpture simply rests. */
-const REST = 0.14;
-/** Every chapter rests for longer than the landing, since each has something to do while it does. */
-const restAt = (stop: number) => (stop === 0 ? REST : HOLD);
+/** Share of the way to the next stop that a sculpture stays built, doing whatever it does. */
+const restAt = (stop: number) => (stop === 0 ? WAKE : HOLD);
 
 /** The most hops a second, and how many the scroll from one chapter to the next is worth. */
 const MAX_CADENCE = 2;

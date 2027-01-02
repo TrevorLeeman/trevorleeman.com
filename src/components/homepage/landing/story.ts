@@ -1,5 +1,5 @@
 /**
- * The landing tells one story in eight stops: the name, six chapters, and
+ * The landing tells one story in eight stops: the headline, six chapters, and
  * where things stand today. Each stop has a sculpture of the same index in
  * shapes.ts, so the order here and the order there must match.
  *

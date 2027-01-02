@@ -10,11 +10,19 @@ import { chapters } from './landing/story';
 import { useStory } from './landing/useStory';
 import { LINKEDIN_URL } from '../../lib/links';
 
-/** Scroll distance from one chapter to the next, in svh. */
+/** Scroll distance from one chapter to the next, in svh. The first is longer, since the crew has a battery to wake. */
 const STEP = 110;
+const FIRST_STEP = 140;
 
 /** How far down the track each chapter settles, in svh. */
-const STOPS = chapters.map((_, i) => (i + 1) * STEP);
+const STOPS = chapters.map((_, i) => FIRST_STEP + i * STEP);
+
+/** The short version, for anyone who never scrolls. */
+const proof = [
+  { value: '47 → 7 min', spoken: '47 minutes to 7', label: 'deploys' },
+  { value: '~90%', spoken: 'Roughly 90%', label: 'fewer open security findings' },
+  { value: 'High six figures', label: 'in deals unlocked' },
+];
 
 /**
  * One panel of copy. On stage, every panel shares the same spot and only the
@@ -81,22 +89,38 @@ const Hero = () => {
                 </Eyebrow>
               </div>
 
-              <h1
-                id="hero-title"
-                className="rise-name mt-3 font-display text-[clamp(3.25rem,min(10vw,19svh),10.5rem)] font-bold leading-[0.88] tracking-tighter text-ink sm:mt-5 squat:!mt-2 squat:!text-5xl"
-              >
-                Trevor
-                <br />
-                Leeman
+              <h1 id="hero-title" className="rise-name mt-3 font-display font-bold text-ink sm:mt-5 squat:!mt-1">
+                <span className="block text-xl font-medium leading-snug sm:text-2xl 2xl:text-3xl squat:!text-base">
+                  Trevor Leeman<span className="sr-only">: </span>
+                </span>
+                <span className="mt-1 block text-[clamp(2rem,9.4vw,4rem)] leading-[0.95] tracking-tighter sm:mt-2 wide:text-[clamp(2.75rem,min(6.2vw,26svh_-_132px),7.5rem)] [@media(min-width:640px)_and_(min-aspect-ratio:1/1)_and_(max-height:719px)]:!text-[clamp(2.25rem,min(6.2vw,26svh_-_110px),7.5rem)]">
+                  Full-stack <br className="hidden wide:inline squat:hidden" />
+                  engineer. <br />
+                  Agents <br className="hidden wide:inline squat:hidden" />
+                  included.
+                </span>
               </h1>
 
-              <p className="rise-line mt-4 max-w-[25ch] font-display text-xl font-medium leading-snug text-ink [text-wrap:balance] sm:mt-6 sm:text-3xl 2xl:text-4xl squat:!mt-3 squat:!max-w-[42ch] squat:!text-base">
-                Ten years ago I worked an IT help desk. Now I lead the team that builds MDLinx.
+              <p className="rise-line mt-4 max-w-[44ch] text-base leading-relaxed [text-wrap:balance] sm:mt-6 sm:text-lg 2xl:text-xl squat:!mt-2 squat:!text-sm">
+                I build products end to end and direct AI agents that prove their work.{' '}
+                <span className="hidden sm:inline">
+                  My latest is a daily puzzle game for physicians, live within a month.
+                </span>
               </p>
 
-              <p className="rise-body mt-3 squat:hidden max-w-[44ch] [@media(max-width:639px)_and_(max-height:760px)]:hidden text-base leading-relaxed [text-wrap:balance] sm:text-lg 2xl:text-xl">
-                I build products for physicians end to end, and direct AI agents that prove their work.
-              </p>
+              <dl className="rise-body mt-4 flex flex-wrap items-start gap-x-3 gap-y-2 xs:gap-x-6 sm:mt-6 [@media(min-width:640px)_and_(min-aspect-ratio:1/1)_and_(max-height:719px)]:hidden [@media(max-width:639px)_and_(max-height:700px)]:hidden">
+                {proof.map(({ value, spoken, label }) => (
+                  <div key={label} className="flex flex-col-reverse justify-end">
+                    <dt className="max-w-[7.5em] text-[0.7rem] leading-snug sm:max-w-[9.5em] sm:text-xs text-muted">
+                      {label}
+                    </dt>
+                    <dd className="whitespace-nowrap font-mono text-[0.8rem] text-ink sm:text-base">
+                      <span aria-hidden={spoken ? true : undefined}>{value}</span>
+                      {spoken && <span className="sr-only">{spoken}</span>}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
 
               <div
                 className={`rise-frame mt-5 flex flex-wrap items-center gap-3 sm:mt-7 squat:!mt-3 ${

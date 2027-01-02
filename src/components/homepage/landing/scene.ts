@@ -35,7 +35,8 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { blockCount } from './loadStages';
 import type { Stages } from './loadStages';
-import { HOLD, STAGE_COUNT, TEXTURE_WIDTH } from './shapes';
+import { CREW, HOLD, PALETTE_SIZE, STAGE_COUNT, TEXTURE_WIDTH } from './shapes';
+import { WAKE } from './story';
 import { BLOCK_PARS, FINISH, FLOOR_PARS } from './shaders';
 
 type Uniforms = Record<string, IUniform>;
@@ -52,6 +53,13 @@ type SceneOptions = {
   still: boolean;
   /** The first frame is on screen. */
   onReady: () => void;
+  /** The crew plugged the big battery in, or pulled the plug again. */
+  onPower: (on: boolean) => void;
+  /** How far into the story the scene has got, and the stop it shows. */
+  onPlace: (place: number, stop: number) => void;
+  /** The stop a clicked link leads to, until the page gets there or the visitor takes over. */
+  getLeap: () => number | null;
+  endLeap: () => void;
   onLost: () => void;
 };
 
@@ -69,8 +77,8 @@ type Shot = {
 
 const SCULPTURE: Shot = { reach: 1.04, lift: 1.7, lookY: 2.55, lookX: 0, shift: 0.21, stacked: 1, raise: 0 };
 const SHOTS: Shot[] = Array.from({ length: STAGE_COUNT }, () => SCULPTURE);
-/* The mark, the help desk, the scanner and its gear, the deal, the seesaw, the pitch, the puzzle and the parade. */
-SHOTS[0] = { ...SCULPTURE, stacked: 1.3, raise: 0.075 };
+/* The crew, the help desk, the scanner and its gear, the deal, the seesaw, the pitch, the puzzle and the parade. */
+SHOTS[0] = { ...SCULPTURE, reach: 1.14, lookX: -0.42, shift: 0.222, stacked: 1.5, raise: 0.075 };
 SHOTS[1] = SHOTS[0];
 SHOTS[2] = { ...SCULPTURE, stacked: 1.12, raise: 0.03 };
 SHOTS[4] = { ...SCULPTURE, stacked: 1.24, raise: 0.07 };
@@ -89,16 +97,60 @@ const SIDE_BY_SIDE = '(min-width: 640px) and (min-aspect-ratio: 1/1)';
 /** Seconds for the first build, and for a direct rebuild after a jump. */
 const INTRO = 2.4;
 const JUMP = 2;
-/** Farther than this from the target, the scene stops following the scroll and waits to jump. */
+/** A link to anywhere farther than this rebuilds straight into the chapter it names. */
 const TOO_FAR = 1.4;
-/** Share of the way between two stops where a sculpture simply rests. */
-const REST = 0.14;
-/** Every chapter rests for longer than the landing, since each has something to do while it does. */
-const restAt = (stop: number) => (stop === 0 ? REST : HOLD);
+/**
+ * The most chapters a second. However hard the page is flung, the scene plays
+ * through every chapter on the way, in order. It slows down for each finished
+ * sculpture and makes up the time in between, so every one of them registers. The
+ * difference is slight, or a long fling would surge and brake its way along.
+ */
+const topSpeed = (place: number) => 3.9 - 0.9 * Math.cos(place * Math.PI * 2);
+/** How tightly the scene keeps up with the page. Higher is closer, and lower is softer. */
+const GRIP = 12;
+/** How much faster the crew plugs in when the page is about to leave it behind. */
+const HURRY = 3;
+
+/** How long the page has to be still, in milliseconds, before the scene finishes what it started. */
+const QUIET = 140;
+/** A rebuild that has barely begun goes back. Any other carries on the way it was headed. */
+const SLIGHT = 0.12;
+/** How gently the scene finishes by itself. */
+const FINISH_RATE = 4.5;
+/**
+ * How fast the page makes up for what the scene did by itself, per chapter scrolled.
+ * Any higher than one over the longest finish, and scrolling on would play backward.
+ */
+const MAKE_UP = 1.4;
+/** How far the camera eases in and out between chapters, so even a resting scene answers the scroll. */
+const DOLLY = 0.02;
+/** Share of the way to the next stop that a sculpture stays built, doing whatever it does. */
+const restAt = (stop: number) => (stop === 0 ? WAKE : HOLD);
+
+/**
+ * Where a scene left at `place` should come to rest: never halfway through a
+ * rebuild, and never halfway through a chapter's own little act.
+ */
+const restFor = (place: number, heading: number, lastStop: number) => {
+  const low = Math.min(Math.floor(place), lastStop - 1);
+  const [start, end] = [restAt(low), 1 - restAt(low + 1)];
+  const through = place - low;
+  if (through <= start) return place;
+  if (through >= end) return low + 1;
+  const built = (through - start) / (end - start);
+  return built > (heading > 0 ? SLIGHT : 1 - SLIGHT) ? low + 1 : low + start;
+};
 
 /** The most hops a second, and how many the scroll from one chapter to the next is worth. */
 const MAX_CADENCE = 2;
 const HOPS_PER_STOP = 12;
+/** How much faster everything runs at full scroll. */
+const WOUND_UP = 0.8;
+/** How long the scenes keep busy with nobody around, in milliseconds. */
+const DOZE = 60_000;
+
+/** How far into the story counts as having scrolled: a dozen pixels or so. */
+const NUDGE = 0.006;
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -200,7 +252,19 @@ const readToken = (name: string) => {
   return new Color().setRGB(r / 255, g / 255, b / 255, 'srgb');
 };
 
-export const createScene = ({ container, stages, compact, getPosition, still, onReady, onLost }: SceneOptions) => {
+export const createScene = ({
+  container,
+  stages,
+  compact,
+  getPosition,
+  still,
+  onReady,
+  onPower,
+  onPlace,
+  getLeap,
+  endLeap,
+  onLost,
+}: SceneOptions) => {
   const count = blockCount(compact);
   const sideBySide = window.matchMedia(SIDE_BY_SIDE);
 
@@ -220,7 +284,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
   const targets = dataTexture(stages.targets, stages.rows);
   const traits = dataTexture(stages.traits, stages.rows);
-  const palette = Array.from({ length: 19 }, () => new Color());
+  const palette = Array.from({ length: PALETTE_SIZE }, () => new Color());
 
   const grid = compact ? new Vector3(44, 76, 0.6) : new Vector3(100, 70, 0.5);
   const uniforms = {
@@ -229,6 +293,8 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     uMix: { value: 0 },
     uLocal: { value: 0 },
     uHop: { value: new Vector2(0, 0) },
+    uWake: { value: new Vector3(0, 0, 99) },
+    uIdle: { value: new Vector2(0, 0) },
     uShock: { value: new Vector3(0, 0, -1) },
     uPalette: { value: palette },
     uTargets: { value: targets },
@@ -319,9 +385,23 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     palette[8].set(0x0b1120);
     /* Skin, hair and clothes, which are the same in both themes but for the darkest. */
     const ink = dark ? [0x2a2230, 0x2f4280, 0x454d60] : [0x1d1820, 0x22305c, 0x343b4a];
-    [0xe3a684, 0xc08a62, 0x7a482f, 0x5b3520, ink[0], 0xb4b8c2, ink[1], 0xd9532b, 0x4a6bb5, ink[2]].forEach((color, i) =>
+    [0xe3a684, 0xc08a62, 0x7a482f, 0x5b3520, ink[0], 0xb4b8c2, ink[1], 0xc4c8d0, 0x4a6bb5, ink[2]].forEach((color, i) =>
       palette[9 + i].set(color),
     );
+    /* Blond, chestnut, camel, ivory, teal, onyx, orange, crimson, plum, marigold and olive. */
+    [
+      0xd9b067,
+      0x6f4023,
+      0xb98657,
+      dark ? 0xe9dfcf : 0xe2d3bb,
+      0x1f8f88,
+      dark ? 0x2b3144 : 0x191c26,
+      0xe0662b,
+      0xb4243c,
+      0x6f3fa8,
+      0xe5a82e,
+      0x76803a,
+    ].forEach((color, i) => palette[19 + i].set(color));
 
     environment?.dispose();
     const { room, dispose } = buildRoom(dark);
@@ -366,7 +446,8 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     /* A short screen is already zoomed out and lifted, so it needs less of each shot's own. */
     const stacked = short ? 1 + (shot.stacked - 1) * 0.5 : shot.stacked;
     const raise = short ? shot.raise * 0.2 : shot.raise;
-    const reach = base * (tall ? stacked : shot.reach * Math.max(1, 1.72 / camera.aspect));
+    const ease = 1 - DOLLY * Math.sin(at * Math.PI * 2);
+    const reach = base * ease * (tall ? stacked : shot.reach * Math.max(1, 1.72 / camera.aspect));
     camera.position.set(shot.lookX + Math.sin(ORBIT) * reach, shot.lookY + shot.lift, Math.cos(ORBIT) * reach);
     camera.lookAt(shot.lookX, shot.lookY, 0);
     const offsetX = tall ? 0 : -shot.shift * width;
@@ -440,18 +521,24 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
   let visible = true;
   let slow = 0;
   let sampled = 0;
+  let lively = true;
+  let touched = performance.now();
+  /* When the page last moved. */
+  let rolled = 0;
 
-  /* If the machine cannot keep up, trade resolution first and then the bloom. */
-  const watchPace = (dt: number) => {
+  /* If the machine cannot keep up, trade resolution first and then the bloom. That
+     costs a frame of its own, so it waits for the page to be still. */
+  const watchPace = (now: number, dt: number) => {
     sampled += 1;
     if (sampled < 30) return;
     slow = mix(slow, dt, 0.06);
-    if (slow < 1 / 38 || sampled < 90) return;
+    if (slow < 1 / 38 || sampled < 90 || now - rolled < QUIET * 2) return;
     if (ratio > 0.8) {
       ratio = Math.max(0.75, ratio * 0.78);
       resize();
     } else {
       bloom.enabled = false;
+      lively = false;
     }
     sampled = 0;
     slow = 0;
@@ -470,9 +557,16 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
      mouse wheel and a trackpad feel the same. */
   const lastStop = STAGE_COUNT - 2;
   let at = Math.min(lastStop, getPosition());
+  /* The scene may run ahead of the page, or hang back, to finish a rebuild the page
+     stopped in the middle of. The page itself never moves for it. */
+  let page = at;
+  let heading = 1;
+  let lead = 0;
+  let leadTo = 0;
   let before = at;
   let speed = 0;
-  let wanted = at;
+  /* The page went past the scene since it last drew. */
+  let unseen = false;
   let intro = still || at > 0.02 ? 1 : 0;
   let jump: { from: number; to: number; age: number } | null = null;
 
@@ -484,12 +578,18 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
   };
 
   const spring = (goal: number, dt: number) => {
-    const omega = 6;
+    const omega = GRIP;
+    const from = at;
     const gap = at - goal;
     const pull = (speed + omega * gap) * dt;
     const decay = Math.exp(-omega * dt);
     speed = (speed - omega * pull) * decay;
     at = goal + (gap + pull) * decay;
+    const most = topSpeed(from);
+    if (Math.abs(at - from) > most * dt) {
+      speed = Math.sign(at - from) * most;
+      at = from + speed * dt;
+    }
     if (Math.abs(at - goal) > 0.0004 || Math.abs(speed) > 0.002) return true;
     at = goal;
     speed = 0;
@@ -500,13 +600,59 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     const low = Math.min(Math.floor(at), lastStop - 1);
     const through = at - low;
     show(low + 1, low + 2, clamp01((through - restAt(low)) / (1 - restAt(low) - restAt(low + 1))), at - Math.round(at));
+    onPlace(at, Math.round(at));
+  };
+
+  /* The first touch of the scroll plugs the big one in, and going back to the top
+     pulls the plug again. Both run on their own clock, so one flick of the wheel is enough. */
+  let powered = false;
+  let told = false;
+  const tell = (on: boolean) => {
+    if (on !== told) onPower(on);
+    told = on;
+  };
+  const power = (dt: number) => {
+    const wakeful = uniforms.uWake.value;
+    const { plugged, awake } = CREW.beats;
+    const place = getPosition();
+    if (powered && place < NUDGE / 2) {
+      powered = false;
+      /* Everything is in place by now, so there is no more than this to undo. */
+      wakeful.x = Math.min(wakeful.x, awake + 0.2);
+    } else if (!powered) powered = intro >= 1 && !jump && at < 0.6 && place > NUDGE;
+
+    const before = wakeful.x;
+    const hurry = 1 + HURRY * smooth(clamp01(place / WAKE));
+    wakeful.x = powered ? Math.min(10, before + dt * hurry) : Math.max(0, before - dt);
+    wakeful.y = smooth(clamp01((wakeful.x - awake + 0.1) / 0.2));
+    wakeful.z = Math.min(99, wakeful.z + dt);
+    tell(wakeful.y > 0.5);
+    if (before < plugged && wakeful.x >= plugged) {
+      wakeful.z = 0;
+      uniforms.uShock.value.set(0.66, 0.42, 0);
+    }
+    return wakeful.x !== before;
+  };
+
+  /** Works out where the scene belongs for where the page is, and how long ago it stopped. */
+  const follow = (now: number, dt: number) => {
+    const place = Math.min(lastStop, getPosition());
+    const moved = place - page;
+    page = place;
+    if (getLeap() !== null || jump || unseen || place < NUDGE) lead = leadTo = 0;
+    else if (moved) {
+      heading = Math.sign(moved);
+      lead *= Math.exp(-Math.abs(moved) * MAKE_UP);
+      leadTo = lead;
+    } else if (now - rolled > QUIET) leadTo = restFor(place + lead, heading, lastStop) - place;
+    lead += (leadTo - lead) * (1 - Math.exp(-dt * FINISH_RATE));
+    if (Math.abs(leadTo - lead) < 0.0005) lead = leadTo;
+    return Math.min(lastStop, Math.max(0, place + lead));
   };
 
   /** Moves the story along by one frame and says whether it is still moving. */
-  const advance = (dt: number) => {
-    const goal = Math.min(lastStop, getPosition());
-    const rushing = Math.abs(goal - wanted) > 0.012;
-    wanted = goal;
+  const advance = (now: number, dt: number) => {
+    let goal = follow(now, dt);
 
     if (intro < 1) {
       if (goal < 0.02) {
@@ -520,26 +666,41 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     }
     if (jump) {
       jump.age += dt / JUMP;
-      show(jump.from + 1, jump.to + 1, clamp01(jump.age), 0);
-      if (jump.age < 1) return true;
+      const age = clamp01(jump.age);
+      show(jump.from + 1, jump.to + 1, age, 0);
+      onPlace(mix(jump.from, jump.to, smooth(age)), age > 0.25 ? jump.to : jump.from);
+      if (age < 1) return true;
       at = jump.to;
       before = at;
       speed = 0;
       jump = null;
       return true;
     }
-    /* A menu link or a hard flick can cross the whole story in a moment. Rather
-       than whip through every scene, rest on this one until the scroll lands,
-       then rebuild straight into the one that belongs there. */
-    if (Math.abs(goal - at) > TOO_FAR) {
-      const resting = !spring(Math.round(at), dt);
+    /* Nobody saw the scene while the page was past it, so there is nothing to play through. */
+    if (unseen) {
+      if (getLeap() === null) at = goal;
+      before = at;
+      speed = 0;
+      unseen = false;
+    }
+    /* A link can cross the whole story in a moment. Finish this sculpture, then
+       rebuild straight into the one the link names, and stay there until the page
+       arrives. Scrolling never does this. */
+    const leap = getLeap();
+    if (leap !== null && Math.abs(leap - at) > TOO_FAR) {
+      if (!spring(Math.round(at), dt)) jump = { from: Math.round(at), to: Math.min(lastStop, leap), age: 0 };
       showPosition();
-      if (resting && !rushing) jump = { from: Math.round(at), to: Math.round(goal), age: 0 };
       return true;
     }
+    if (leap !== null) {
+      if (Math.abs(goal - leap) < 0.02) endLeap();
+      goal = Math.min(lastStop, leap);
+    }
+    /* A hard flick holds here until the big one wakes, which by then is a moment away. */
+    if (powered && at <= WAKE && uniforms.uWake.value.x < CREW.beats.done) goal = Math.min(goal, WAKE);
     const moving = spring(goal, dt);
     showPosition();
-    return moving;
+    return moving || lead !== leadTo;
   };
 
   /* Hops follow the scroll up to a comfortable pace and never beyond it, however
@@ -555,6 +716,21 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     return false;
   };
 
+  /* Every scene keeps busy while it is up, and the scroll winds it up: the clock runs
+     faster for as long as the page is moving. It all dozes off when nobody has scrolled
+     or moved the mouse for a while, so a forgotten tab costs nothing. */
+  const passTime = (now: number, dt: number) => {
+    const idle = uniforms.uIdle.value;
+    const wantedStrength = lively && intro >= 1 && !jump && now - touched < DOZE ? 1 : 0;
+    idle.y += (wantedStrength - idle.y) * (1 - Math.exp(-dt * 1.8));
+    if (!wantedStrength && idle.y < 0.004) {
+      idle.y = 0;
+      return false;
+    }
+    idle.x += dt * (1 + uniforms.uHop.value.y * WOUND_UP);
+    return true;
+  };
+
   /* Frames are drawn while something is moving and not otherwise. */
   const tick = (now: number) => {
     const raw = last ? (now - last) / 1000 : 1 / 60;
@@ -563,16 +739,22 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
     if (still) {
       const stop = Math.round(Math.min(lastStop, getPosition())) + 1;
+      if (getPosition() > NUDGE) uniforms.uWake.value.set(10, 1, 99);
+      else uniforms.uWake.value.set(0, 0, 99);
+      tell(uniforms.uWake.value.y > 0.5);
       show(stop, stop, 0, 0);
+      onPlace(getPosition(), stop - 1);
       draw();
       frame = 0;
       return;
     }
 
-    if (raw < 0.25) watchPace(raw);
-    let busy = advance(dt);
+    if (raw < 0.25) watchPace(now, raw);
+    let busy = advance(now, dt);
+    if (power(dt)) busy = true;
     if (keepBeat(dt)) busy = true;
     if (followPointer(dt)) busy = true;
+    if (passTime(now, dt)) busy = true;
     const shock = uniforms.uShock.value;
     if (shock.z >= 0) {
       shock.z += dt;
@@ -585,11 +767,16 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
   /* Stays up briefly after each nudge, so the last scroll position is never missed. */
   function wake() {
-    awakeUntil = performance.now() + 200;
+    touched = performance.now();
+    awakeUntil = touched + 200;
     if (frame || !visible || document.hidden) return;
     last = 0;
     frame = requestAnimationFrame(tick);
   }
+  const roll = () => {
+    rolled = performance.now();
+    wake();
+  };
   const pause = () => {
     cancelAnimationFrame(frame);
     frame = 0;
@@ -603,7 +790,10 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
   const viewObserver = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     if (visible) wake();
-    else pause();
+    else {
+      unseen = true;
+      pause();
+    }
   });
   const themeObserver = new MutationObserver(() => {
     applyTheme();
@@ -621,7 +811,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
   viewObserver.observe(container);
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', onVisibility);
-  window.addEventListener('scroll', wake, { passive: true });
+  window.addEventListener('scroll', roll, { passive: true });
   canvas.addEventListener('webglcontextlost', onContextLost);
   const surface = container.closest('section') ?? container;
   if (!still) {
@@ -636,7 +826,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     viewObserver.disconnect();
     themeObserver.disconnect();
     document.removeEventListener('visibilitychange', onVisibility);
-    window.removeEventListener('scroll', wake);
+    window.removeEventListener('scroll', roll);
     canvas.removeEventListener('webglcontextlost', onContextLost);
     window.removeEventListener('pointermove', track);
     document.documentElement.removeEventListener('pointerleave', leave);

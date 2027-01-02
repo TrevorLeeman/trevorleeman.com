@@ -15,8 +15,8 @@ const Homepage = () => (
     <Seo />
     <Hero />
     <SelectedWork />
-    <Experience />
     <Agents />
+    <Experience />
     <Approach />
     <About />
     <TicTacToe />

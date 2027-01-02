@@ -35,7 +35,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { blockCount } from './loadStages';
 import type { Stages } from './loadStages';
-import { HOLD, STAGE_COUNT, TEXTURE_WIDTH, WAKE } from './shapes';
+import { CREW, HOLD, PALETTE_SIZE, STAGE_COUNT, TEXTURE_WIDTH, WAKE } from './shapes';
 import { BLOCK_PARS, FINISH, FLOOR_PARS } from './shaders';
 
 type Uniforms = Record<string, IUniform>;
@@ -99,6 +99,9 @@ const MAX_CADENCE = 2;
 const HOPS_PER_STOP = 12;
 /** How long the crew keeps fidgeting with nobody around, in milliseconds. */
 const DOZE = 60_000;
+
+/** How far into the story counts as having scrolled: a dozen pixels or so. */
+const NUDGE = 0.006;
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -220,7 +223,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
   const targets = dataTexture(stages.targets, stages.rows);
   const traits = dataTexture(stages.traits, stages.rows);
-  const palette = Array.from({ length: 19 }, () => new Color());
+  const palette = Array.from({ length: PALETTE_SIZE }, () => new Color());
 
   const grid = compact ? new Vector3(44, 76, 0.6) : new Vector3(100, 70, 0.5);
   const uniforms = {
@@ -229,6 +232,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     uMix: { value: 0 },
     uLocal: { value: 0 },
     uHop: { value: new Vector2(0, 0) },
+    uWake: { value: new Vector2(0, 0) },
     uIdle: { value: new Vector2(0, 0) },
     uShock: { value: new Vector3(0, 0, -1) },
     uPalette: { value: palette },
@@ -320,8 +324,12 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     palette[8].set(0x0b1120);
     /* Skin, hair and clothes, which are the same in both themes but for the darkest. */
     const ink = dark ? [0x2a2230, 0x2f4280, 0x454d60] : [0x1d1820, 0x22305c, 0x343b4a];
-    [0xe3a684, 0xc08a62, 0x7a482f, 0x5b3520, ink[0], 0xb4b8c2, ink[1], 0xd9532b, 0x4a6bb5, ink[2]].forEach((color, i) =>
+    [0xe3a684, 0xc08a62, 0x7a482f, 0x5b3520, ink[0], 0xb4b8c2, ink[1], 0xc4c8d0, 0x4a6bb5, ink[2]].forEach((color, i) =>
       palette[9 + i].set(color),
+    );
+    /* Blond, chestnut, camel, ivory, forest and onyx. */
+    [0xd9b067, 0x6f4023, 0xb98657, dark ? 0xe9dfcf : 0xe2d3bb, 0x1d6350, dark ? 0x2b3144 : 0x191c26].forEach(
+      (color, i) => palette[19 + i].set(color),
     );
 
     environment?.dispose();
@@ -506,9 +514,24 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     show(low + 1, low + 2, clamp01((through - restAt(low)) / (1 - restAt(low) - restAt(low + 1))), at - Math.round(at));
   };
 
+  /* The first touch of the scroll plugs the big one in. From there it runs on its
+     own clock, so one flick of the wheel is enough, and it stays on for good. */
+  let powered = false;
+  const power = (dt: number) => {
+    const wakeful = uniforms.uWake.value;
+    if (!powered) powered = intro >= 1 && !jump && at < 0.6 && getPosition() > NUDGE;
+    if (!powered || wakeful.x > 9) return false;
+    const before = wakeful.x;
+    wakeful.x += dt;
+    const { plugged, awake } = CREW.beats;
+    wakeful.y = smooth(clamp01((wakeful.x - awake + 0.1) / 0.2));
+    if (before < plugged && wakeful.x >= plugged) uniforms.uShock.value.set(0.66, 0.42, 0);
+    return true;
+  };
+
   /** Moves the story along by one frame and says whether it is still moving. */
   const advance = (dt: number) => {
-    const goal = Math.min(lastStop, getPosition());
+    let goal = Math.min(lastStop, getPosition());
     const rushing = Math.abs(goal - wanted) > 0.012;
     wanted = goal;
 
@@ -541,6 +564,8 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
       if (resting && !rushing) jump = { from: Math.round(at), to: Math.round(goal), age: 0 };
       return true;
     }
+    /* A hard flick waits here for the smile. The page has moved on, and the scene catches up. */
+    if (powered && at <= WAKE && uniforms.uWake.value.x < CREW.beats.done) goal = Math.min(goal, WAKE);
     const moving = spring(goal, dt);
     showPosition();
     return moving;
@@ -581,6 +606,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
     if (still) {
       const stop = Math.round(Math.min(lastStop, getPosition())) + 1;
+      if (getPosition() > NUDGE) uniforms.uWake.value.set(10, 1);
       show(stop, stop, 0, 0);
       draw();
       frame = 0;
@@ -589,6 +615,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
     if (raw < 0.25) watchPace(raw);
     let busy = advance(dt);
+    if (power(dt)) busy = true;
     if (keepBeat(dt)) busy = true;
     if (followPointer(dt)) busy = true;
     if (passTime(now, dt)) busy = true;

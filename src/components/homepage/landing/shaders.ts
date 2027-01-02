@@ -1,24 +1,24 @@
-import { CREW, DEAL, HOLD, LIFT, SCAN, SEESAW, TILE_MOVES, WAKE } from './shapes';
+import { CREW, DEAL, HOLD, LIFT, PALETTE_SIZE, SCAN, SEESAW, TILE_MOVES } from './shapes';
 
 const vec3 = (v: number[]) => `vec3(${v.map(n => n.toFixed(4)).join(', ')})`;
 
 /**
  * GLSL shared by the lit materials and their shadow passes. Every position is a
  * function of where the visitor has scrolled, where they are pointing, or a
- * click that is still fading. The one clock is `uIdle`, for the small movements
- * of the crew on the landing. Every chapter after it holds still at rest.
+ * click that is still fading. The clocks are `uIdle`, for the small movements of
+ * the crew on the landing, and `uWake`, for the moment they plug in. Every chapter after it holds still at rest.
  */
 const SHARED = /* glsl */ `
   uniform float uMix;       /* 0 to 1 between two sculptures */
   uniform vec3 uShock;      /* x, z, seconds since the click */
-  uniform vec3 uPalette[19];
+  uniform vec3 uPalette[${PALETTE_SIZE}];
   varying vec3 vTint;
   varying float vGlow;
 
   float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
   vec3 paint(float index) {
     int low = int(floor(index));
-    return mix(uPalette[low], uPalette[min(low + 1, 18)], fract(index));
+    return mix(uPalette[low], uPalette[min(low + 1, ${PALETTE_SIZE - 1})], fract(index));
   }
   float ring(float dist) {
     float edge = (dist - uShock.z * 4.2) * 0.8;
@@ -37,6 +37,7 @@ export const BLOCK_PARS = /* glsl */ `
   uniform float uLocal;     /* -0.5 to 0.5 across a stop, 0 when settled on it */
   uniform vec2 uHop;        /* the beat everyone hops to, in hops, and how high */
   uniform vec4 uPointer;    /* world position, strength */
+  uniform vec2 uWake;       /* seconds since the crew was told to plug in, and how awake the big one is */
   uniform vec2 uIdle;       /* the crew's own clock in seconds, and how much of it shows */
 
   mat3 gSpin;
@@ -74,14 +75,24 @@ export const BLOCK_PARS = /* glsl */ `
   /* The height each member's eyes close to. */
   const float EYE_LINE[3] = float[3](${CREW.eyes.map(y => y.toFixed(4)).join(', ')});
 
-  /* One of the crew at rest: sways from the feet up, and now and then gives a small hop. */
+  const float STEPS[4] = float[4](${CREW.steps.map(step => step.toFixed(4)).join(', ')});
+  const float SPOTS[4] = float[4](${CREW.spots.map(x => x.toFixed(4)).join(', ')});
+
+  /* One of the crew at rest: sways from the feet up, and now and then gives a small
+     hop. Once the power is on they jump for joy, and keep hopping more than before. */
   vec2 fidget(float who, float y) {
     float high = max(y - 0.62, 0.0);
     float beat = uIdle.x * (1.0 + who * 0.17) + who * 2.1;
     float turn = fract(uIdle.x / 8.0 + who * 0.37) * 8.0;
     float up = turn < 0.9 ? abs(sin(turn / 0.9 * 6.2832)) * (1.0 - turn * 0.5) : 0.0;
-    return vec2(sin(beat) * 0.05 * high, sin(beat * 2.0) * 0.014 * high + up * 0.12) * uIdle.y;
+    float again = fract(uIdle.x / 2.6 + who * 0.43) * 2.6;
+    up = max(up, again < 0.9 ? abs(sin(again / 0.9 * 6.2832)) * (1.0 - again * 0.5) * 1.3 * uWake.y : 0.0);
+    float since = max(uWake.x - ${CREW.beats.plugged.toFixed(2)}, 0.0);
+    float joy = abs(sin((since * 1.7 + who * 0.3) * 3.14159)) * smoothstep(0.0, 0.25, since) * exp(-since * 0.75) * 0.34;
+    return vec2(sin(beat) * 0.035 * high, sin(beat * 2.0) * 0.01 * high + up * 0.12) * uIdle.y + vec2(0.0, joy);
   }
+  /* 1 where a member has the cable in hand, and 0 before the next one's hands. */
+  float grip(int who, float x) { return 1.0 - smoothstep(0.38, 0.56, abs(x - SPOTS[who])); }
 
   /* How much of the given sculpture is on stage. */
   float near(int stage) {
@@ -125,37 +136,41 @@ export const BLOCK_PARS = /* glsl */ `
       float here = leaving ? 1.0 - t : t;
       float kind = leaving ? ta.w : tb.w;
       vec3 home = leaving ? a.xyz : b.xyz;
-      float told = leaving ? clamp((uLocal + step(uLocal, -0.0001)) * ${(1 / WAKE).toFixed(4)}, 0.0, 1.0) : 0.0;
-      float pushed = smoothstep(0.0, 0.34, told) * ${CREW.gap.toFixed(4)};
-      float awake = smoothstep(0.62, 0.74, told);
+      float pushed = smoothstep(0.0, ${CREW.beats.plugged.toFixed(2)}, uWake.x) * ${CREW.gap.toFixed(4)};
+      float awake = uWake.y;
       /* Still short of the socket, the one with the plug keeps reaching for it. */
-      float reach = (0.5 + 0.5 * sin(uIdle.x * 1.5)) * 0.07 * uIdle.y * (1.0 - smoothstep(0.0, 0.2, told));
+      float reach = (0.5 + 0.5 * sin(uIdle.x * 1.5)) * 0.06 * uIdle.y * (1.0 - smoothstep(0.0, 0.2, uWake.x));
       if (kind == 29.0) {
         float along = clamp((home.x - (${CREW.run[0].toFixed(4)})) / ${(CREW.run[1] - CREW.run[0]).toFixed(
   4,
 )}, 0.0, 1.0);
-        float sent = mix(0.12, 1.25, smoothstep(0.28, 0.64, told));
+        float sent = mix(0.12, 1.25, smoothstep(${(CREW.beats.plugged - 0.05).toFixed(2)}, ${CREW.beats.awake.toFixed(
+  2,
+)}, uWake.x));
         float lit = 1.0 - smoothstep(sent - 0.16, sent, along);
         vTint = mix(vTint, uPalette[2], lit * 0.85 * here);
         vGlow += lit * 0.5 * here;
-        pos.x += (pushed + reach) * smoothstep(-1.1, -0.2, home.x) * here;
-        /* It goes wherever the two who hold it overhead do. */
-        float nine = home.x - (${CREW.spots[2].toFixed(4)}), stubby = home.x - (${CREW.spots[3].toFixed(4)});
+        /* It goes wherever the hands that hold it overhead do. */
         float held = smoothstep(1.2, 2.2, home.y);
-        pos.xy += (fidget(2.0, home.y) * exp(-nine * nine * 5.0) + fidget(3.0, home.y) * exp(-stubby * stubby * 5.0)) * held * here;
-        pos.y += (hop(0.0) * exp(-nine * nine * 5.0) + hop(0.4) * exp(-stubby * stubby * 5.0)) * 0.2 * awake * held * here;
+        float step3 = smoothstep(-3.4, -3.0, home.x), step2 = smoothstep(-2.3, -1.9, home.x), step1 = smoothstep(-1.15, -0.72, home.x);
+        float along3 = mix(mix(STEPS[3] * step3, STEPS[2], step2), STEPS[1], step1);
+        pos.x += (pushed * along3 + reach * step1) * held * here;
+        pos.xy += (fidget(2.0, home.y) * grip(2, home.x) + fidget(3.0, home.y) * grip(3, home.x)) * held * here;
+        pos.y += (hop(0.0) * grip(2, home.x) + hop(0.4) * grip(3, home.x)) * 0.2 * awake * held * here;
       } else if (kind > 30.0) {
         float who = mod(kind, 10.0);
         vec2 move = vec2(pushed + reach, 0.0);
-        if (who > 1.5) move = fidget(who, home.y) + vec2(0.0, hop((who - 2.0) * 0.4) * 0.2 * awake);
+        if (who > 1.5) move = fidget(who, home.y) + vec2(pushed * STEPS[int(who)], hop((who - 2.0) * 0.4) * 0.2 * awake);
         pos.xy += move * here;
-        if (kind > 40.0) {
+        if (kind > 70.0) gSize *= mix(1.0, awake, here);
+        else if (kind > 60.0) gSize *= mix(1.0, 1.0 - awake, here);
+        else if (kind > 40.0) {
           /* A blink, each in their own time, and the odd glance over at the big one. */
           float since = fract(uIdle.x / (3.7 + who * 0.9) + who * 0.31) * (3.7 + who * 0.9);
           float blink = smoothstep(0.0, 0.07, since) * (1.0 - smoothstep(0.1, 0.2, since)) * uIdle.y;
           pos.y += (EYE_LINE[int(who) - 1] - home.y) * 0.85 * blink * here;
           float glance = fract(uIdle.x / 7.3 + who * 0.43);
-          pos.x += smoothstep(0.55, 0.59, glance) * (1.0 - smoothstep(0.78, 0.82, glance)) * 0.06 * uIdle.y * here;
+          pos.x += smoothstep(0.55, 0.59, glance) * (1.0 - smoothstep(0.78, 0.82, glance)) * 0.045 * uIdle.y * here;
         }
       } else if (kind == 23.0) {
         /* Each Z drifts up from the big one, growing as it goes, and the next follows. */
@@ -170,19 +185,40 @@ export const BLOCK_PARS = /* glsl */ `
         pos.xy += (to - home.xy) * here;
         float seen = smoothstep(-0.4, -0.05, path) * (1.0 - smoothstep(2.2, 2.6, path));
         gSize *= mix(1.0, grown * seen * (1.0 - awake), here);
-      } else if (kind >= 20.0 && kind <= 25.0) {
-        /* Slow breaths while it sleeps, and a wave once it is up. */
+      } else if (kind >= 20.0 && kind <= 26.0) {
+        /* Slow breaths while it sleeps. It fills up green from the bottom, then bounces and waves both arms. */
         float breath = sin(uIdle.x * 1.25) * uIdle.y;
+        float since = max(uWake.x - ${(CREW.beats.awake - 0.15).toFixed(2)}, 0.0);
+        float bounce = sin(since * 8.5) * exp(-since * 1.7) * 5.0;
         float high = max(home.y - 1.02, 0.0);
-        if (home.y > 1.0) pos += vec3((home.x - ${CREW.sleeper.toFixed(
-          4,
-        )}) * 0.012, high * 0.012, (home.z + 0.1) * 0.012) * breath * here;
-        if (kind == 25.0) {
-          vec2 arm = home.xy - vec2(2.9, 2.6);
-          pos.xy += ((roll(sin(uIdle.x * 4.2) * 0.13 * uIdle.y) * vec3(arm, 0.0)).xy - arm) * here;
+        if (home.y > 1.0) {
+          vec2 off = vec2(home.x - ${CREW.sleeper.toFixed(4)}, home.z + 0.1);
+          pos += vec3(off.x * 0.012, high * 0.012, off.y * 0.012) * breath * here;
+          pos += vec3(-off.x * 0.006, high * 0.012, -off.y * 0.006) * bounce * here;
+          gSize *= 1.0 + max(bounce, 0.0) * 0.012 * here;
+        }
+        float jacket = leaving ? ta.x : tb.x;
+        if (kind == 20.0 && abs(jacket - 15.0) < 0.01) {
+          float level = mix(${CREW.fill[0].toFixed(2)}, ${CREW.fill[1].toFixed(
+  2,
+)}, smoothstep(${CREW.beats.plugged.toFixed(2)}, ${(CREW.beats.awake + 0.15).toFixed(2)}, uWake.x)) + 0.1;
+          float full = (1.0 - smoothstep(level - 0.12, level, home.y)) * step(${CREW.beats.plugged.toFixed(
+            2,
+          )}, uWake.x) * here;
+          vTint = mix(vTint, uPalette[2], full * 0.9);
+          vGlow += full * 0.16;
+        }
+        if (kind >= 25.0) {
+          bool right = kind == 25.0;
+          vec2 shoulder = right ? vec2(${CREW.shoulders[0]
+            .map(n => n.toFixed(2))
+            .join(', ')}) : vec2(${CREW.shoulders[1].map(n => n.toFixed(2)).join(', ')});
+          vec2 arm = home.xy - shoulder;
+          float wave = sin(uIdle.x * 5.2 + (right ? 0.0 : 1.2)) * 0.15 * uIdle.y;
+          pos.xy += ((roll(wave) * vec3(arm, 0.0)).xy - arm) * here;
         }
         if (kind == 21.0 || kind == 24.0) gSize *= mix(1.0, 1.0 - awake, here);
-        else if (kind == 22.0 || kind == 25.0) gSize *= mix(1.0, awake, here);
+        else if (kind == 22.0 || kind >= 25.0) gSize *= mix(1.0, awake, here);
       }
     }
     /* Help desk: scrolling on from the call solves it, left to right. */
@@ -381,7 +417,8 @@ export const BLOCK_PARS = /* glsl */ `
     pos += normalize(away + vec3(0.0, 0.0, 0.35)) * push * 0.26;
     vec3 blast = pos - vec3(uShock.x, 1.4, uShock.y);
     float band = ring(length(blast));
-    pos += normalize(blast + 0.001) * band * 0.24;
+    /* The crew only takes a nudge, or the jolt of plugging in would pull a battery apart. */
+    pos += normalize(blast + 0.001) * band * (0.24 - near(1) * 0.21);
     vGlow += band * 0.16 + push * 0.06;
 
     float angle = flight * 0.5;

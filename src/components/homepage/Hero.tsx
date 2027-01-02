@@ -10,9 +10,9 @@ import { chapters } from './landing/story';
 import { useStory } from './landing/useStory';
 import { LINKEDIN_URL } from '../../lib/links';
 
-/** Scroll distance from one chapter to the next, in svh. The first is longer, since the crew has a battery to wake. */
+/** Scroll distance from one chapter to the next, in svh. The first is longer, so the crew has time to enjoy its work. */
 const STEP = 110;
-const FIRST_STEP = 140;
+const FIRST_STEP = 180;
 
 /** How far down the track each chapter settles, in svh. */
 const STOPS = chapters.map((_, i) => FIRST_STEP + i * STEP);

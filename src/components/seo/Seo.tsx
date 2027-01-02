@@ -5,9 +5,9 @@ const SITE_NAME = 'Trevor Leeman';
 const PERSON_NAME = 'Trevor Leeman';
 const JOB_TITLE = 'Senior Software Engineer, Team Lead';
 
-const DEFAULT_TITLE = 'Trevor Leeman | Senior Software Engineer & Team Lead';
+const DEFAULT_TITLE = 'Trevor Leeman | Senior Full-Stack Engineer, Agents Included';
 const DEFAULT_DESCRIPTION =
-  'Trevor Leeman is a senior software engineer and team lead in Seattle. I design and build MDLinx products for physicians and direct AI agents that ship.';
+  'Full-stack engineer. Agents included. I’m a senior software engineer and team lead in Seattle, building products end to end with AI agents that prove their work.';
 const DEFAULT_IMAGE_URL = `${SITE_URL}/og-image.png?v=3`;
 const DEFAULT_IMAGE_ALT =
   'Five small batteries with happy faces cheer as a glowing cable, running from the letter T, is plugged into a big battery that has just woken up. Above them: Trevor Leeman. Full-stack engineer. Agents included.';
@@ -45,7 +45,7 @@ const personJsonLd: JsonLd = {
   jobTitle: JOB_TITLE,
   url: SITE_URL,
   description:
-    'Senior Software Engineer and Team Lead at M3 USA, based in Seattle, WA. Builds the interactive products on MDLinx end to end, from content model and API through frontend, tracking, and release.',
+    'Full-stack engineer, agents included. Senior Software Engineer and Team Lead at M3 USA, based in Seattle, WA. Builds the interactive products on MDLinx end to end, from content model and API through frontend, tracking, and release.',
   address: {
     '@type': 'PostalAddress',
     addressLocality: 'Seattle',

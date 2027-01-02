@@ -4,6 +4,7 @@
 
 - **On LinkedIn** the others are bringing the cable over from the profile photo, and the plug is nearly in.
 - **On the site's link preview** it is in, and he is up.
+- **On the site itself** the crew is made of blocks, and the visitor's scroll plugs it in (`crew` in `src/components/homepage/landing/shapes.ts`).
 
 Both pictures come from one scene, and nothing here is part of the site's build.
 

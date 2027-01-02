@@ -1,5 +1,5 @@
 /**
- * The landing tells one story in eight stops: the name, six chapters, and
+ * The landing tells one story in eight stops: the headline, six chapters, and
  * where things stand today. Each stop has a sculpture of the same index in
  * shapes.ts, so the order here and the order there must match.
  *
@@ -19,6 +19,12 @@ export type Chapter = {
   body: string;
   skills: string[];
 };
+
+/**
+ * Share of the way to the first chapter that the landing stays up. The crew plugs
+ * in by itself at the first touch of the scroll, and the rest is for the smile.
+ */
+export const WAKE = 0.46;
 
 export const chapters: Chapter[] = [
   {

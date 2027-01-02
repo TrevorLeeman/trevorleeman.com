@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { ArrowDown, ArrowUpRight } from 'phosphor-react';
 import Eyebrow from '../ui/Eyebrow';
 import ButtonLink from '../ui/ButtonLink';
@@ -10,51 +10,62 @@ import { chapters } from './landing/story';
 import { useStory } from './landing/useStory';
 import { LINKEDIN_URL } from '../../lib/links';
 
-/** Scroll distance from one chapter to the next, in svh. */
+/** Scroll distance from one chapter to the next, in svh. The first is longer, so the crew has time to enjoy its work. */
 const STEP = 110;
+const FIRST_STEP = 150;
 
 /** How far down the track each chapter settles, in svh. */
-const STOPS = chapters.map((_, i) => (i + 1) * STEP);
+const STOPS = chapters.map((_, i) => FIRST_STEP + i * STEP);
 
 /**
- * One panel of copy. On stage, every panel shares the same spot and only the
- * current one is up, so words fade in place instead of riding past. The old copy
- * clears quickly and the new copy is readable almost at once, then settles, so a
- * brisk scroll never outruns it. `near` keeps the panels that could be next on
- * their own layers, ready to fade without a repaint. `flat` is the layout
+ * One panel of copy. On stage, every panel shares the same spot, and useStory fades
+ * and drifts each one directly, by how far the scene is through the story. The short
+ * transition only takes the grain out of it. `near` keeps the panels that could be
+ * next on their own layers, ready to fade without a repaint. `flat` is the layout
  * without a scene, where the panels simply stack.
  */
-type CopyProps = { up: boolean; near: boolean; flat: boolean; id?: string; children: ReactNode };
+type CopyProps = { up: boolean; near: boolean; flat: boolean; first?: boolean; id?: string; children: ReactNode };
 
-const Copy = ({ up, near, flat, id, children }: CopyProps) => (
+const Copy = ({ up, near, flat, first, id, children }: CopyProps) => (
   <div
     id={id}
+    data-panel={flat ? undefined : ''}
     className={
       flat
         ? 'container-page py-12'
-        : `container-page col-start-1 row-start-1 flex flex-col justify-end transition-[opacity,transform] ease-signal motion-reduce:transition-none wide:justify-center ${
+        : `container-page col-start-1 row-start-1 flex flex-col justify-end transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none wide:justify-center ${
             near ? 'will-change-[opacity,transform]' : ''
-          } ${
-            up
-              ? 'translate-y-0 opacity-100 delay-75 duration-500'
-              : 'translate-y-2 opacity-0 duration-150 motion-reduce:translate-y-0'
-          }`
+          } ${first ? '' : 'opacity-0'}`
     }
   >
     <div className={`w-fit max-w-full ${up || flat ? 'pointer-events-auto' : ''}`}>{children}</div>
   </div>
 );
 
+/** A word whose letters can each take the current in turn. `from` is how many letters came before it. */
+const LiveWord = ({ word, from }: { word: string; from: number }) => (
+  <span className="inline-block whitespace-nowrap">
+    {Array.from(word, (letter, i) => (
+      <span key={i} className="live-letter" style={{ '--i': from + i } as CSSProperties}>
+        {letter}
+      </span>
+    ))}
+  </span>
+);
+
 /**
  * The landing. A 3D scene stays in place while the visitor scrolls through ten
  * years of work, and one set of blocks is rebuilt into something from each
- * chapter. The scroll drives the rebuilding directly, and when it stops, so
- * does everything on screen.
+ * chapter. The scroll drives the rebuilding directly. When it stops partway, the
+ * scene finishes the rebuild by itself and keeps busy, and the page stays put. The
+ * second half of the headline is battery green, and current runs through it once
+ * the crew plugs in.
  */
 const Hero = () => {
   const [flat, setFlat] = useState(false);
+  const [powered, setPowered] = useState(false);
   const goFlat = useCallback(() => setFlat(true), []);
-  const { sectionRef, progressRef, position, active, shown } = useStory(flat);
+  const { sectionRef, progressRef, position, leap, follow, active } = useStory(flat);
 
   return (
     <section id="top" ref={sectionRef} aria-labelledby="hero-title" className="relative">
@@ -62,7 +73,7 @@ const Hero = () => {
       <div className={flat ? '' : 'sticky top-16 h-[calc(100lvh-4rem)] overflow-hidden'}>
         {!flat && (
           <>
-            <Stage position={position} onUnavailable={goFlat} />
+            <Stage position={position} leap={leap} onPlace={follow} onUnavailable={goFlat} onPower={setPowered} />
             <div aria-hidden="true" className="story-scrim pointer-events-none absolute inset-0" />
             <div
               aria-hidden="true"
@@ -73,34 +84,46 @@ const Hero = () => {
 
         <div className={flat ? '' : 'pointer-events-none relative flex h-[calc(100svh-4rem)] flex-col'}>
           <div className={flat ? '' : 'grid min-h-0 flex-1 pt-6 squat:pt-3'}>
-            <Copy up={shown === 0} near={active <= 1} flat={flat}>
+            <Copy first up={active === 0} near={active <= 1} flat={flat}>
               <div className="rise-eyebrow">
                 <Eyebrow>
-                  <span className="hidden xs:inline">Seattle, WA · </span>Senior Software Engineer
-                  <span className="hidden sm:inline">, Team Lead</span>
+                  {/* The heading below says the name to anyone who can't see this. */}
+                  <span aria-hidden="true" className="font-medium text-ink">
+                    Trevor Leeman
+                  </span>{' '}
+                  <span aria-hidden="true">· </span>
+                  <span className="hidden sm:inline">Senior Software Engineer, </span>Team Lead
+                  <span className="hidden sm:inline squat:hidden"> · Seattle</span>
                 </Eyebrow>
               </div>
 
               <h1
                 id="hero-title"
-                className="rise-name mt-3 font-display text-[clamp(3.25rem,min(10vw,19svh),10.5rem)] font-bold leading-[0.88] tracking-tighter text-ink sm:mt-5 squat:!mt-2 squat:!text-5xl"
+                className="rise-name mt-4 font-display text-[clamp(2.25rem,10.4vw,4.5rem)] font-bold leading-[0.95] tracking-tighter text-ink sm:mt-6 squat:!mt-2 wide:text-[clamp(2.75rem,min(6.2vw,26svh_-_132px),7.5rem)] [@media(min-width:640px)_and_(min-aspect-ratio:1/1)_and_(max-height:719px)]:!text-[clamp(2.25rem,min(6.2vw,26svh_-_110px),7.5rem)]"
               >
-                Trevor
-                <br />
-                Leeman
+                <span className="sr-only">Trevor Leeman: </span>
+                <span className="block">
+                  Full-stack <br className="hidden wide:inline squat:hidden" />
+                  engineer.{' '}
+                </span>
+                <span className="sr-only">Agents included.</span>
+                <span aria-hidden="true" className={`live block ${powered ? 'live-on' : ''}`}>
+                  <LiveWord word="Agents" from={0} /> <br className="hidden wide:inline squat:hidden" />
+                  <LiveWord word="included." from={6} />
+                </span>
               </h1>
 
-              <p className="rise-line mt-4 max-w-[25ch] font-display text-xl font-medium leading-snug text-ink [text-wrap:balance] sm:mt-6 sm:text-3xl 2xl:text-4xl squat:!mt-3 squat:!max-w-[42ch] squat:!text-base">
-                Ten years ago I worked an IT help desk. Now I lead the team that builds MDLinx.
+              <p className="rise-line mt-5 max-w-[30ch] font-display text-xl font-medium leading-snug text-ink [text-wrap:balance] sm:mt-7 sm:text-2xl wide:text-xl xl:text-2xl 2xl:!text-3xl squat:!mt-2 squat:!text-base">
+                I take products from idea to launch, with AI agents that prove their work.
               </p>
-
-              <p className="rise-body mt-3 squat:hidden max-w-[44ch] [@media(max-width:639px)_and_(max-height:760px)]:hidden text-base leading-relaxed [text-wrap:balance] sm:text-lg 2xl:text-xl">
-                I build products for physicians end to end, and direct AI agents that prove their work.
+              <p className="rise-body mt-3 max-w-[46ch] text-base leading-relaxed [text-wrap:balance] sm:text-lg wide:max-w-[36ch] wide:text-base xl:text-lg 2xl:!max-w-[46ch] 2xl:text-xl squat:hidden [@media(max-width:639px)_and_(max-height:740px)]:hidden">
+                My latest, a daily puzzle game for physicians, went live within a month. Its loyal players have since
+                tripled.
               </p>
 
               <div
                 className={`rise-frame mt-5 flex flex-wrap items-center gap-3 sm:mt-7 squat:!mt-3 ${
-                  shown === 0 || flat ? '' : 'invisible'
+                  active === 0 || flat ? '' : 'invisible'
                 }`}
               >
                 <ButtonLink href="/#work">
@@ -121,7 +144,7 @@ const Hero = () => {
               <Copy
                 key={chapter.id}
                 id={flat ? chapter.id : undefined}
-                up={shown === index + 1}
+                up={active === index + 1}
                 near={Math.abs(active - index - 1) <= 1}
                 flat={flat}
               >
@@ -139,7 +162,7 @@ const Hero = () => {
                     {chapter.skills.join(' · ')}
                   </p>
                   {index === chapters.length - 1 && (
-                    <div className={`mt-5 sm:mt-7 squat:!mt-2 ${shown === index + 1 || flat ? '' : 'invisible'}`}>
+                    <div className={`mt-5 sm:mt-7 squat:!mt-2 ${active === index + 1 || flat ? '' : 'invisible'}`}>
                       <ButtonLink href="/#work">
                         See the work
                         <ArrowDown size={14} weight="bold" aria-hidden="true" />

@@ -1,18 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
+import type { Follow } from './useStory';
 import { blockCount, loadStages, whenSettled } from './loadStages';
 
 type StageProps = {
   position: MutableRefObject<number>;
+  leap: MutableRefObject<number | null>;
+  /** Hears where the scene is. Like `onPower`, it has to stay the same function between renders. */
+  onPlace: Follow;
   /** WebGL is unavailable or was lost, so the page should stop leaving room for it. */
   onUnavailable: () => void;
+  /** The big battery came on or went off. It has to stay the same function between renders. */
+  onPower: (on: boolean) => void;
 };
 
 /**
  * Holds the canvas. The 3D code is its own chunk, fetched once the page has
  * settled, so the copy paints first and the scene fades in behind it.
  */
-const Stage = ({ position, onUnavailable }: StageProps) => {
+const Stage = ({ position, leap, onPlace, onUnavailable, onPower }: StageProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const unavailable = useRef(onUnavailable);
   const [ready, setReady] = useState(false);
@@ -35,6 +41,12 @@ const Stage = ({ position, onUnavailable }: StageProps) => {
             getPosition: () => position.current,
             still: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             onReady: () => setReady(true),
+            onPower,
+            onPlace,
+            getLeap: () => leap.current,
+            endLeap: () => {
+              leap.current = null;
+            },
             onLost: () => unavailable.current(),
           });
         })
@@ -48,7 +60,7 @@ const Stage = ({ position, onUnavailable }: StageProps) => {
       cancelStart();
       dispose?.();
     };
-  }, [position]);
+  }, [position, leap, onPlace, onPower]);
 
   return (
     <div

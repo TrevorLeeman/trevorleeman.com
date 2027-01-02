@@ -1,6 +1,6 @@
 # Trevor Leeman
 
-> Trevor Leeman is a Senior Software Engineer and Team Lead at M3 USA, based in Seattle, WA. Trevor leads the engineers who build MDLinx, a news site for physicians, designs and builds its products end to end, and directs AI agents that do dependable work.
+> Full-stack engineer. Agents included. Trevor Leeman is a Senior Software Engineer and Team Lead at M3 USA, based in Seattle, WA. Trevor leads the engineers who build MDLinx, a news site for physicians, designs and builds its products end to end, and directs AI agents that prove their work.
 
 ## Selected work at MDLinx
 

@@ -46,7 +46,7 @@ const results = [
 const Agents = () => (
   <Section id="ai" labelledBy="ai-title">
     <Reveal>
-      <Eyebrow>03 · Working with AI</Eyebrow>
+      <Eyebrow>02 · Working with AI</Eyebrow>
       <h2
         id="ai-title"
         className="mt-5 max-w-[22em] font-display text-3xl font-bold tracking-tight text-ink [text-wrap:balance] sm:text-4xl"

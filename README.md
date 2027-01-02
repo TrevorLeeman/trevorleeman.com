@@ -1,6 +1,8 @@
 # [www.trevorleeman.com](https://www.trevorleeman.com)
 
-My portfolio website, built with React, Next.js, TypeScript, and Tailwind CSS.
+Full-stack engineer. Agents included.
+
+My portfolio website, built with React, Next.js, TypeScript, Three.js, and Tailwind CSS. Scroll to plug in the battery.
 
 ## Run
 

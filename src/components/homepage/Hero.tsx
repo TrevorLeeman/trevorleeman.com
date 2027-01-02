@@ -57,7 +57,7 @@ const Hero = () => {
   const [flat, setFlat] = useState(false);
   const [powered, setPowered] = useState(false);
   const goFlat = useCallback(() => setFlat(true), []);
-  const { sectionRef, progressRef, position, active, shown } = useStory(flat);
+  const { sectionRef, progressRef, position, leap, follow, active } = useStory(flat);
 
   return (
     <section id="top" ref={sectionRef} aria-labelledby="hero-title" className="relative">
@@ -65,7 +65,7 @@ const Hero = () => {
       <div className={flat ? '' : 'sticky top-16 h-[calc(100lvh-4rem)] overflow-hidden'}>
         {!flat && (
           <>
-            <Stage position={position} onUnavailable={goFlat} onPower={setPowered} />
+            <Stage position={position} leap={leap} onPlace={follow} onUnavailable={goFlat} onPower={setPowered} />
             <div aria-hidden="true" className="story-scrim pointer-events-none absolute inset-0" />
             <div
               aria-hidden="true"
@@ -76,7 +76,7 @@ const Hero = () => {
 
         <div className={flat ? '' : 'pointer-events-none relative flex h-[calc(100svh-4rem)] flex-col'}>
           <div className={flat ? '' : 'grid min-h-0 flex-1 pt-6 squat:pt-3'}>
-            <Copy up={shown === 0} near={active <= 1} flat={flat}>
+            <Copy up={active === 0} near={active <= 1} flat={flat}>
               <div className="rise-eyebrow">
                 <Eyebrow>
                   {/* The heading below says the name to anyone who can't see this. */}
@@ -114,7 +114,7 @@ const Hero = () => {
 
               <div
                 className={`rise-frame mt-5 flex flex-wrap items-center gap-3 sm:mt-7 squat:!mt-3 ${
-                  shown === 0 || flat ? '' : 'invisible'
+                  active === 0 || flat ? '' : 'invisible'
                 }`}
               >
                 <ButtonLink href="/#work">
@@ -135,7 +135,7 @@ const Hero = () => {
               <Copy
                 key={chapter.id}
                 id={flat ? chapter.id : undefined}
-                up={shown === index + 1}
+                up={active === index + 1}
                 near={Math.abs(active - index - 1) <= 1}
                 flat={flat}
               >
@@ -153,7 +153,7 @@ const Hero = () => {
                     {chapter.skills.join(' · ')}
                   </p>
                   {index === chapters.length - 1 && (
-                    <div className={`mt-5 sm:mt-7 squat:!mt-2 ${shown === index + 1 || flat ? '' : 'invisible'}`}>
+                    <div className={`mt-5 sm:mt-7 squat:!mt-2 ${active === index + 1 || flat ? '' : 'invisible'}`}>
                       <ButtonLink href="/#work">
                         See the work
                         <ArrowDown size={14} weight="bold" aria-hidden="true" />

@@ -54,6 +54,11 @@ type SceneOptions = {
   onReady: () => void;
   /** The crew plugged the big battery in, or pulled the plug again. */
   onPower: (on: boolean) => void;
+  /** How far into the story the scene has got, and the stop it shows. */
+  onPlace: (place: number, stop: number) => void;
+  /** The stop a clicked link leads to, until the page gets there or the visitor takes over. */
+  getLeap: () => number | null;
+  endLeap: () => void;
   onLost: () => void;
 };
 
@@ -91,8 +96,16 @@ const SIDE_BY_SIDE = '(min-width: 640px) and (min-aspect-ratio: 1/1)';
 /** Seconds for the first build, and for a direct rebuild after a jump. */
 const INTRO = 2.4;
 const JUMP = 2;
-/** Farther than this from the target, the scene stops following the scroll and waits to jump. */
+/** A link to anywhere farther than this rebuilds straight into the chapter it names. */
 const TOO_FAR = 1.4;
+/**
+ * The most chapters a second. However hard the page is flung, the scene plays
+ * through every chapter on the way, in order. It slows down for each finished
+ * sculpture and makes up the time in between, so every one of them registers.
+ */
+const topSpeed = (place: number) => 3.6 - 1.6 * Math.cos(place * Math.PI * 2);
+/** How much faster the crew plugs in when the page is already a chapter ahead of it. */
+const HURRY = 3;
 /** Share of the way to the next stop that a sculpture stays built, doing whatever it does. */
 const restAt = (stop: number) => (stop === 0 ? WAKE : HOLD);
 
@@ -215,6 +228,9 @@ export const createScene = ({
   still,
   onReady,
   onPower,
+  onPlace,
+  getLeap,
+  endLeap,
   onLost,
 }: SceneOptions) => {
   const count = blockCount(compact);
@@ -507,7 +523,8 @@ export const createScene = ({
   let at = Math.min(lastStop, getPosition());
   let before = at;
   let speed = 0;
-  let wanted = at;
+  /* The page went past the scene since it last drew. */
+  let unseen = false;
   let intro = still || at > 0.02 ? 1 : 0;
   let jump: { from: number; to: number; age: number } | null = null;
 
@@ -519,12 +536,18 @@ export const createScene = ({
   };
 
   const spring = (goal: number, dt: number) => {
-    const omega = 6;
+    const omega = 9;
+    const from = at;
     const gap = at - goal;
     const pull = (speed + omega * gap) * dt;
     const decay = Math.exp(-omega * dt);
     speed = (speed - omega * pull) * decay;
     at = goal + (gap + pull) * decay;
+    const most = topSpeed(from);
+    if (Math.abs(at - from) > most * dt) {
+      speed = Math.sign(at - from) * most;
+      at = from + speed * dt;
+    }
     if (Math.abs(at - goal) > 0.0004 || Math.abs(speed) > 0.002) return true;
     at = goal;
     speed = 0;
@@ -535,6 +558,7 @@ export const createScene = ({
     const low = Math.min(Math.floor(at), lastStop - 1);
     const through = at - low;
     show(low + 1, low + 2, clamp01((through - restAt(low)) / (1 - restAt(low) - restAt(low + 1))), at - Math.round(at));
+    onPlace(at, Math.round(at));
   };
 
   /* The first touch of the scroll plugs the big one in, and going back to the top
@@ -556,7 +580,8 @@ export const createScene = ({
     } else if (!powered) powered = intro >= 1 && !jump && at < 0.6 && place > NUDGE;
 
     const before = wakeful.x;
-    wakeful.x = powered ? Math.min(10, before + dt) : Math.max(0, before - dt);
+    const hurry = 1 + HURRY * clamp01(place - WAKE);
+    wakeful.x = powered ? Math.min(10, before + dt * hurry) : Math.max(0, before - dt);
     wakeful.y = smooth(clamp01((wakeful.x - awake + 0.1) / 0.2));
     wakeful.z = Math.min(99, wakeful.z + dt);
     tell(wakeful.y > 0.5);
@@ -570,8 +595,6 @@ export const createScene = ({
   /** Moves the story along by one frame and says whether it is still moving. */
   const advance = (dt: number) => {
     let goal = Math.min(lastStop, getPosition());
-    const rushing = Math.abs(goal - wanted) > 0.012;
-    wanted = goal;
 
     if (intro < 1) {
       if (goal < 0.02) {
@@ -585,24 +608,37 @@ export const createScene = ({
     }
     if (jump) {
       jump.age += dt / JUMP;
-      show(jump.from + 1, jump.to + 1, clamp01(jump.age), 0);
-      if (jump.age < 1) return true;
+      const age = clamp01(jump.age);
+      show(jump.from + 1, jump.to + 1, age, 0);
+      onPlace(mix(jump.from, jump.to, smooth(age)), age > 0.25 ? jump.to : jump.from);
+      if (age < 1) return true;
       at = jump.to;
       before = at;
       speed = 0;
       jump = null;
       return true;
     }
-    /* A menu link or a hard flick can cross the whole story in a moment. Rather
-       than whip through every scene, rest on this one until the scroll lands,
-       then rebuild straight into the one that belongs there. */
-    if (Math.abs(goal - at) > TOO_FAR) {
-      const resting = !spring(Math.round(at), dt);
+    /* Nobody saw the scene while the page was past it, so there is nothing to play through. */
+    if (unseen) {
+      if (getLeap() === null) at = goal;
+      before = at;
+      speed = 0;
+      unseen = false;
+    }
+    /* A link can cross the whole story in a moment. Finish this sculpture, then
+       rebuild straight into the one the link names, and stay there until the page
+       arrives. Scrolling never does this. */
+    const leap = getLeap();
+    if (leap !== null && Math.abs(leap - at) > TOO_FAR) {
+      if (!spring(Math.round(at), dt)) jump = { from: Math.round(at), to: Math.min(lastStop, leap), age: 0 };
       showPosition();
-      if (resting && !rushing) jump = { from: Math.round(at), to: Math.round(goal), age: 0 };
       return true;
     }
-    /* A hard flick waits here for the smile. The page has moved on, and the scene catches up. */
+    if (leap !== null) {
+      if (Math.abs(goal - leap) < 0.02) endLeap();
+      goal = Math.min(lastStop, leap);
+    }
+    /* A hard flick waits here for the smile, which hurries. */
     if (powered && at <= WAKE && uniforms.uWake.value.x < CREW.beats.done) goal = Math.min(goal, WAKE);
     const moving = spring(goal, dt);
     showPosition();
@@ -649,6 +685,7 @@ export const createScene = ({
       else uniforms.uWake.value.set(0, 0, 99);
       tell(uniforms.uWake.value.y > 0.5);
       show(stop, stop, 0, 0);
+      onPlace(getPosition(), stop - 1);
       draw();
       frame = 0;
       return;
@@ -691,7 +728,10 @@ export const createScene = ({
   const viewObserver = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     if (visible) wake();
-    else pause();
+    else {
+      unseen = true;
+      pause();
+    }
   });
   const themeObserver = new MutationObserver(() => {
     applyTheme();

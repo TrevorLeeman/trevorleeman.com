@@ -1183,6 +1183,12 @@ export const CREW = {
   run: [-3.3, 0.7],
   /** Who stands where along the cable, by the last digit of their group. */
   spots: [0, -0.7, -1.66, -2.66],
+  /** The height of the first three's eyes, which is where they close to. */
+  eyes: [2.32, 1.87, 1.58],
+  /** The middle of the big one. */
+  sleeper: 1.8,
+  /** The first Z, the way to the next one, and the size of its blocks and how fast they grow. */
+  snore: { from: [0.72, 4.62], step: [0.48, 0.3], size: [0.052, 0.016] },
 };
 const SLEEPER = 20;
 const ASLEEP = 21;
@@ -1194,7 +1200,16 @@ const EYES = 40;
 
 /** A round cell, standing at `y`. Everything else is in its own units. */
 type Cell = { x: number; y: number; z: number; r: number; h: number; jacket: number; base: number; group: number };
-const SLEEPY: Cell = { x: 1.8, y: 1.02, z: -0.1, r: 1.12, h: 3.55, jacket: NAVY, base: CHARCOAL, group: SLEEPER };
+const SLEEPY: Cell = {
+  x: CREW.sleeper,
+  y: 1.02,
+  z: -0.1,
+  r: 1.12,
+  h: 3.55,
+  jacket: NAVY,
+  base: CHARCOAL,
+  group: SLEEPER,
+};
 const PLUGGER: Cell = {
   x: CREW.spots[1],
   y: 0.86,
@@ -1410,6 +1425,7 @@ const crew: Solid = {
     ];
     const snore = ['####', '...#', '..#.', '.#..', '#...', '####'];
     const front = SLEEPY.z + 1.18;
+    const { from, step, size } = CREW.snore;
     return [
       ...look(PLUGGER, ['.#...#.', '#.#.#.#'], smile, 0.072),
       ...look(NINE, ['#..#', '#..#'], ['##', '##'], 0.09),
@@ -1424,7 +1440,7 @@ const crew: Solid = {
       ...pixels(['.##.....##.', '#..#...#..#'], on(SLEEPY, 0.71), 0.115, lit(SIGNAL, AWAKE)),
       ...pixels(['#.....#', '.#...#.', '..###..'], on(SLEEPY, 0.585), 0.115, lit(SIGNAL, AWAKE)),
       ...[0, 1, 2].flatMap(i =>
-        pixels(snore, [0.72 - i * 0.48, 4.62 + i * 0.3, 0.3], 0.052 + i * 0.016, lit(SIGNAL, 23, 0.5)),
+        pixels(snore, [from[0] - i * step[0], from[1] + i * step[1], 0.3], size[0] + i * size[1], lit(SIGNAL, 23, 0.5)),
       ),
       /* The charge: one amber light until the power is on, then four green ones. */
       ...[0, 1, 2, 3].flatMap(i => {

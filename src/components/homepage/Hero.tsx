@@ -57,7 +57,7 @@ const Copy = ({ up, near, flat, id, children }: CopyProps) => (
  * The landing. A 3D scene stays in place while the visitor scrolls through ten
  * years of work, and one set of blocks is rebuilt into something from each
  * chapter. The scroll drives the rebuilding directly, and when it stops, so
- * does everything on screen.
+ * does everything on screen but the crew on the landing, who fidget.
  */
 const Hero = () => {
   const [flat, setFlat] = useState(false);

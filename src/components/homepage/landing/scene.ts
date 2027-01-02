@@ -97,6 +97,8 @@ const restAt = (stop: number) => (stop === 0 ? WAKE : HOLD);
 /** The most hops a second, and how many the scroll from one chapter to the next is worth. */
 const MAX_CADENCE = 2;
 const HOPS_PER_STOP = 12;
+/** How long the crew keeps fidgeting with nobody around, in milliseconds. */
+const DOZE = 60_000;
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -227,6 +229,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     uMix: { value: 0 },
     uLocal: { value: 0 },
     uHop: { value: new Vector2(0, 0) },
+    uIdle: { value: new Vector2(0, 0) },
     uShock: { value: new Vector3(0, 0, -1) },
     uPalette: { value: palette },
     uTargets: { value: targets },
@@ -438,6 +441,8 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
   let visible = true;
   let slow = 0;
   let sampled = 0;
+  let lively = true;
+  let touched = performance.now();
 
   /* If the machine cannot keep up, trade resolution first and then the bloom. */
   const watchPace = (dt: number) => {
@@ -450,6 +455,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
       resize();
     } else {
       bloom.enabled = false;
+      lively = false;
     }
     sampled = 0;
     slow = 0;
@@ -553,6 +559,20 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     return false;
   };
 
+  /* The crew fidgets for as long as the landing is up. It dozes off when nobody
+     has scrolled or moved the mouse for a while, so a forgotten tab costs nothing. */
+  const passTime = (now: number, dt: number) => {
+    const idle = uniforms.uIdle.value;
+    const wantedStrength = lively && intro >= 1 && !jump && at < 0.8 && now - touched < DOZE ? 1 : 0;
+    idle.y += (wantedStrength - idle.y) * (1 - Math.exp(-dt * 1.8));
+    if (!wantedStrength && idle.y < 0.004) {
+      idle.y = 0;
+      return false;
+    }
+    idle.x += dt;
+    return true;
+  };
+
   /* Frames are drawn while something is moving and not otherwise. */
   const tick = (now: number) => {
     const raw = last ? (now - last) / 1000 : 1 / 60;
@@ -571,6 +591,7 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
     let busy = advance(dt);
     if (keepBeat(dt)) busy = true;
     if (followPointer(dt)) busy = true;
+    if (passTime(now, dt)) busy = true;
     const shock = uniforms.uShock.value;
     if (shock.z >= 0) {
       shock.z += dt;
@@ -583,7 +604,8 @@ export const createScene = ({ container, stages, compact, getPosition, still, on
 
   /* Stays up briefly after each nudge, so the last scroll position is never missed. */
   function wake() {
-    awakeUntil = performance.now() + 200;
+    touched = performance.now();
+    awakeUntil = touched + 200;
     if (frame || !visible || document.hidden) return;
     last = 0;
     frame = requestAnimationFrame(tick);

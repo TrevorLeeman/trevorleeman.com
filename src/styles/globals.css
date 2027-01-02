@@ -162,6 +162,7 @@
   }
 
   .rise-name {
+    transform-origin: 0 50%;
     animation: rise-name 0.78s cubic-bezier(0.16, 1, 0.3, 1) 0.13s both;
   }
 
@@ -355,14 +356,13 @@
   }
 }
 
-/* The name lands with mass: heavier travel, a settle from wide tracking, and a
-   blur that resolves. The to-stop omits letter-spacing so the implicit final
-   value stays whatever tracking-tight computes to. */
+/* The name lands with mass: heavier travel, a settle from a little wide, and a
+   blur that resolves. It is wide by a transform and never by letter-spacing, which
+   wraps the headline onto another line on a phone and moves everything above it. */
 @keyframes rise-name {
   from {
     opacity: 0;
-    transform: translateY(26px);
-    letter-spacing: 0.04em;
+    transform: translateY(26px) scaleX(1.05);
     filter: blur(5px);
   }
   58% {

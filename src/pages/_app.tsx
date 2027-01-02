@@ -18,9 +18,13 @@ const display = Space_Grotesk({
   variable: '--font-display',
 });
 
+/* Next would stand in with a resized Arial, whose capitals are a third wider. Any fixed-width
+   font has letters as wide as these, so the menu and the labels stay put when they arrive. */
 const mono = JetBrains_Mono({
   subsets: ['latin'],
   display: 'swap',
+  adjustFontFallback: false,
+  fallback: ['ui-monospace', 'Menlo', 'Consolas', 'monospace'],
   variable: '--font-mono',
 });
 

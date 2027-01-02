@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { ArrowDown, ArrowUpRight } from 'phosphor-react';
 import Eyebrow from '../ui/Eyebrow';
 import ButtonLink from '../ui/ButtonLink';
@@ -12,46 +12,54 @@ import { LINKEDIN_URL } from '../../lib/links';
 
 /** Scroll distance from one chapter to the next, in svh. The first is longer, so the crew has time to enjoy its work. */
 const STEP = 110;
-const FIRST_STEP = 180;
+const FIRST_STEP = 150;
 
 /** How far down the track each chapter settles, in svh. */
 const STOPS = chapters.map((_, i) => FIRST_STEP + i * STEP);
 
 /**
- * One panel of copy. On stage, every panel shares the same spot and only the
- * current one is up, so words fade in place instead of riding past. The old copy
- * clears quickly and the new copy is readable almost at once, then settles, so a
- * brisk scroll never outruns it. `near` keeps the panels that could be next on
- * their own layers, ready to fade without a repaint. `flat` is the layout
+ * One panel of copy. On stage, every panel shares the same spot, and useStory fades
+ * and drifts each one directly, by how far the scene is through the story. The short
+ * transition only takes the grain out of it. `near` keeps the panels that could be
+ * next on their own layers, ready to fade without a repaint. `flat` is the layout
  * without a scene, where the panels simply stack.
  */
-type CopyProps = { up: boolean; near: boolean; flat: boolean; id?: string; children: ReactNode };
+type CopyProps = { up: boolean; near: boolean; flat: boolean; first?: boolean; id?: string; children: ReactNode };
 
-const Copy = ({ up, near, flat, id, children }: CopyProps) => (
+const Copy = ({ up, near, flat, first, id, children }: CopyProps) => (
   <div
     id={id}
+    data-panel={flat ? undefined : ''}
     className={
       flat
         ? 'container-page py-12'
-        : `container-page col-start-1 row-start-1 flex flex-col justify-end transition-[opacity,transform] ease-signal motion-reduce:transition-none wide:justify-center ${
+        : `container-page col-start-1 row-start-1 flex flex-col justify-end transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none wide:justify-center ${
             near ? 'will-change-[opacity,transform]' : ''
-          } ${
-            up
-              ? 'translate-y-0 opacity-100 delay-75 duration-500'
-              : 'translate-y-2 opacity-0 duration-150 motion-reduce:translate-y-0'
-          }`
+          } ${first ? '' : 'opacity-0'}`
     }
   >
     <div className={`w-fit max-w-full ${up || flat ? 'pointer-events-auto' : ''}`}>{children}</div>
   </div>
 );
 
+/** A word whose letters can each take the current in turn. `from` is how many letters came before it. */
+const LiveWord = ({ word, from }: { word: string; from: number }) => (
+  <span className="inline-block whitespace-nowrap">
+    {Array.from(word, (letter, i) => (
+      <span key={i} className="live-letter" style={{ '--i': from + i } as CSSProperties}>
+        {letter}
+      </span>
+    ))}
+  </span>
+);
+
 /**
  * The landing. A 3D scene stays in place while the visitor scrolls through ten
  * years of work, and one set of blocks is rebuilt into something from each
- * chapter. The scroll drives the rebuilding directly. When it stops, each scene
- * stays where it is and keeps busy. The second half of the headline runs off the
- * big battery, so it lights up when the crew plugs in.
+ * chapter. The scroll drives the rebuilding directly. When it stops partway, the
+ * scene finishes the rebuild by itself and keeps busy, and the page stays put. The
+ * second half of the headline is battery green, and current runs through it once
+ * the crew plugs in.
  */
 const Hero = () => {
   const [flat, setFlat] = useState(false);
@@ -76,7 +84,7 @@ const Hero = () => {
 
         <div className={flat ? '' : 'pointer-events-none relative flex h-[calc(100svh-4rem)] flex-col'}>
           <div className={flat ? '' : 'grid min-h-0 flex-1 pt-6 squat:pt-3'}>
-            <Copy up={active === 0} near={active <= 1} flat={flat}>
+            <Copy first up={active === 0} near={active <= 1} flat={flat}>
               <div className="rise-eyebrow">
                 <Eyebrow>
                   {/* The heading below says the name to anyone who can't see this. */}
@@ -98,9 +106,10 @@ const Hero = () => {
                   Full-stack <br className="hidden wide:inline squat:hidden" />
                   engineer.{' '}
                 </span>
-                <span className={`charge block ${powered || flat ? 'charge-on' : ''}`}>
-                  Agents <br className="hidden wide:inline squat:hidden" />
-                  included.
+                <span className="sr-only">Agents included.</span>
+                <span aria-hidden="true" className={`live block ${powered ? 'live-on' : ''}`}>
+                  <LiveWord word="Agents" from={0} /> <br className="hidden wide:inline squat:hidden" />
+                  <LiveWord word="included." from={6} />
                 </span>
               </h1>
 

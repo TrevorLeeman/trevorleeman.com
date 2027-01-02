@@ -35,7 +35,8 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { blockCount } from './loadStages';
 import type { Stages } from './loadStages';
-import { CREW, HOLD, PALETTE_SIZE, STAGE_COUNT, TEXTURE_WIDTH, WAKE } from './shapes';
+import { CREW, HOLD, PALETTE_SIZE, STAGE_COUNT, TEXTURE_WIDTH } from './shapes';
+import { WAKE } from './story';
 import { BLOCK_PARS, FINISH, FLOOR_PARS } from './shaders';
 
 type Uniforms = Record<string, IUniform>;
@@ -101,13 +102,44 @@ const TOO_FAR = 1.4;
 /**
  * The most chapters a second. However hard the page is flung, the scene plays
  * through every chapter on the way, in order. It slows down for each finished
- * sculpture and makes up the time in between, so every one of them registers.
+ * sculpture and makes up the time in between, so every one of them registers. The
+ * difference is slight, or a long fling would surge and brake its way along.
  */
-const topSpeed = (place: number) => 3.6 - 1.6 * Math.cos(place * Math.PI * 2);
-/** How much faster the crew plugs in when the page is already a chapter ahead of it. */
+const topSpeed = (place: number) => 3.9 - 0.9 * Math.cos(place * Math.PI * 2);
+/** How tightly the scene keeps up with the page. Higher is closer, and lower is softer. */
+const GRIP = 12;
+/** How much faster the crew plugs in when the page is about to leave it behind. */
 const HURRY = 3;
+
+/** How long the page has to be still, in milliseconds, before the scene finishes what it started. */
+const QUIET = 140;
+/** A rebuild that has barely begun goes back. Any other carries on the way it was headed. */
+const SLIGHT = 0.12;
+/** How gently the scene finishes by itself. */
+const FINISH_RATE = 4.5;
+/**
+ * How fast the page makes up for what the scene did by itself, per chapter scrolled.
+ * Any higher than one over the longest finish, and scrolling on would play backward.
+ */
+const MAKE_UP = 1.4;
+/** How far the camera eases in and out between chapters, so even a resting scene answers the scroll. */
+const DOLLY = 0.02;
 /** Share of the way to the next stop that a sculpture stays built, doing whatever it does. */
 const restAt = (stop: number) => (stop === 0 ? WAKE : HOLD);
+
+/**
+ * Where a scene left at `place` should come to rest: never halfway through a
+ * rebuild, and never halfway through a chapter's own little act.
+ */
+const restFor = (place: number, heading: number, lastStop: number) => {
+  const low = Math.min(Math.floor(place), lastStop - 1);
+  const [start, end] = [restAt(low), 1 - restAt(low + 1)];
+  const through = place - low;
+  if (through <= start) return place;
+  if (through >= end) return low + 1;
+  const built = (through - start) / (end - start);
+  return built > (heading > 0 ? SLIGHT : 1 - SLIGHT) ? low + 1 : low + start;
+};
 
 /** The most hops a second, and how many the scroll from one chapter to the next is worth. */
 const MAX_CADENCE = 2;
@@ -414,7 +446,8 @@ export const createScene = ({
     /* A short screen is already zoomed out and lifted, so it needs less of each shot's own. */
     const stacked = short ? 1 + (shot.stacked - 1) * 0.5 : shot.stacked;
     const raise = short ? shot.raise * 0.2 : shot.raise;
-    const reach = base * (tall ? stacked : shot.reach * Math.max(1, 1.72 / camera.aspect));
+    const ease = 1 - DOLLY * Math.sin(at * Math.PI * 2);
+    const reach = base * ease * (tall ? stacked : shot.reach * Math.max(1, 1.72 / camera.aspect));
     camera.position.set(shot.lookX + Math.sin(ORBIT) * reach, shot.lookY + shot.lift, Math.cos(ORBIT) * reach);
     camera.lookAt(shot.lookX, shot.lookY, 0);
     const offsetX = tall ? 0 : -shot.shift * width;
@@ -490,13 +523,16 @@ export const createScene = ({
   let sampled = 0;
   let lively = true;
   let touched = performance.now();
+  /* When the page last moved. */
+  let rolled = 0;
 
-  /* If the machine cannot keep up, trade resolution first and then the bloom. */
-  const watchPace = (dt: number) => {
+  /* If the machine cannot keep up, trade resolution first and then the bloom. That
+     costs a frame of its own, so it waits for the page to be still. */
+  const watchPace = (now: number, dt: number) => {
     sampled += 1;
     if (sampled < 30) return;
     slow = mix(slow, dt, 0.06);
-    if (slow < 1 / 38 || sampled < 90) return;
+    if (slow < 1 / 38 || sampled < 90 || now - rolled < QUIET * 2) return;
     if (ratio > 0.8) {
       ratio = Math.max(0.75, ratio * 0.78);
       resize();
@@ -521,6 +557,12 @@ export const createScene = ({
      mouse wheel and a trackpad feel the same. */
   const lastStop = STAGE_COUNT - 2;
   let at = Math.min(lastStop, getPosition());
+  /* The scene may run ahead of the page, or hang back, to finish a rebuild the page
+     stopped in the middle of. The page itself never moves for it. */
+  let page = at;
+  let heading = 1;
+  let lead = 0;
+  let leadTo = 0;
   let before = at;
   let speed = 0;
   /* The page went past the scene since it last drew. */
@@ -536,7 +578,7 @@ export const createScene = ({
   };
 
   const spring = (goal: number, dt: number) => {
-    const omega = 9;
+    const omega = GRIP;
     const from = at;
     const gap = at - goal;
     const pull = (speed + omega * gap) * dt;
@@ -580,7 +622,7 @@ export const createScene = ({
     } else if (!powered) powered = intro >= 1 && !jump && at < 0.6 && place > NUDGE;
 
     const before = wakeful.x;
-    const hurry = 1 + HURRY * clamp01(place - WAKE);
+    const hurry = 1 + HURRY * smooth(clamp01(place / WAKE));
     wakeful.x = powered ? Math.min(10, before + dt * hurry) : Math.max(0, before - dt);
     wakeful.y = smooth(clamp01((wakeful.x - awake + 0.1) / 0.2));
     wakeful.z = Math.min(99, wakeful.z + dt);
@@ -592,9 +634,25 @@ export const createScene = ({
     return wakeful.x !== before;
   };
 
+  /** Works out where the scene belongs for where the page is, and how long ago it stopped. */
+  const follow = (now: number, dt: number) => {
+    const place = Math.min(lastStop, getPosition());
+    const moved = place - page;
+    page = place;
+    if (getLeap() !== null || jump || unseen || place < NUDGE) lead = leadTo = 0;
+    else if (moved) {
+      heading = Math.sign(moved);
+      lead *= Math.exp(-Math.abs(moved) * MAKE_UP);
+      leadTo = lead;
+    } else if (now - rolled > QUIET) leadTo = restFor(place + lead, heading, lastStop) - place;
+    lead += (leadTo - lead) * (1 - Math.exp(-dt * FINISH_RATE));
+    if (Math.abs(leadTo - lead) < 0.0005) lead = leadTo;
+    return Math.min(lastStop, Math.max(0, place + lead));
+  };
+
   /** Moves the story along by one frame and says whether it is still moving. */
-  const advance = (dt: number) => {
-    let goal = Math.min(lastStop, getPosition());
+  const advance = (now: number, dt: number) => {
+    let goal = follow(now, dt);
 
     if (intro < 1) {
       if (goal < 0.02) {
@@ -638,11 +696,11 @@ export const createScene = ({
       if (Math.abs(goal - leap) < 0.02) endLeap();
       goal = Math.min(lastStop, leap);
     }
-    /* A hard flick waits here for the smile, which hurries. */
+    /* A hard flick holds here until the big one wakes, which by then is a moment away. */
     if (powered && at <= WAKE && uniforms.uWake.value.x < CREW.beats.done) goal = Math.min(goal, WAKE);
     const moving = spring(goal, dt);
     showPosition();
-    return moving;
+    return moving || lead !== leadTo;
   };
 
   /* Hops follow the scroll up to a comfortable pace and never beyond it, however
@@ -691,8 +749,8 @@ export const createScene = ({
       return;
     }
 
-    if (raw < 0.25) watchPace(raw);
-    let busy = advance(dt);
+    if (raw < 0.25) watchPace(now, raw);
+    let busy = advance(now, dt);
     if (power(dt)) busy = true;
     if (keepBeat(dt)) busy = true;
     if (followPointer(dt)) busy = true;
@@ -715,6 +773,10 @@ export const createScene = ({
     last = 0;
     frame = requestAnimationFrame(tick);
   }
+  const roll = () => {
+    rolled = performance.now();
+    wake();
+  };
   const pause = () => {
     cancelAnimationFrame(frame);
     frame = 0;
@@ -749,7 +811,7 @@ export const createScene = ({
   viewObserver.observe(container);
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', onVisibility);
-  window.addEventListener('scroll', wake, { passive: true });
+  window.addEventListener('scroll', roll, { passive: true });
   canvas.addEventListener('webglcontextlost', onContextLost);
   const surface = container.closest('section') ?? container;
   if (!still) {
@@ -764,7 +826,7 @@ export const createScene = ({
     viewObserver.disconnect();
     themeObserver.disconnect();
     document.removeEventListener('visibilitychange', onVisibility);
-    window.removeEventListener('scroll', wake);
+    window.removeEventListener('scroll', roll);
     canvas.removeEventListener('webglcontextlost', onContextLost);
     window.removeEventListener('pointermove', track);
     document.documentElement.removeEventListener('pointerleave', leave);

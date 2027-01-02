@@ -17,6 +17,9 @@
     --color-accent: 79 70 229;
     --color-accent-strong: 67 56 202;
     --color-signal: 4 120 87;
+    /* The far end of a live wire, and the spark that runs along it. */
+    --color-volt: 2 132 199;
+    --color-spark: 79 70 229;
     --color-grid: 15 23 42;
   }
 
@@ -34,6 +37,8 @@
     --color-accent: 129 140 248;
     --color-accent-strong: 165 180 252;
     --color-signal: 52 211 153;
+    --color-volt: 34 211 238;
+    --color-spark: 240 253 250;
     --color-grid: 148 163 184;
   }
 
@@ -131,28 +136,25 @@
      durations shrink as they go, an accelerando rather than a metronome. The
      last tier lands at 0.96s and NOTHING new starts until 1.06s. That 100ms
      rest is deliberate; do not close it. CSS-only, runs on first paint. */
-  /* The half of the headline that runs off the big battery. The charge crosses it
-     from the left when the plug goes in, and drains back out when it is pulled.
-     The padding keeps descenders inside the painted box. */
-  .charge {
-    margin-bottom: -0.14em;
-    padding: 0 0.06em 0.14em 0;
-    background: linear-gradient(
-        90deg,
-        rgb(var(--color-signal)) 45.4%,
-        rgb(var(--color-ink)) 50%,
-        rgb(var(--color-muted)) 54.6%
-      )
-      100% 0 / 220% 100% no-repeat;
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    transition: background-position 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  /* The half of the headline that runs off the big battery. It is battery green from
+     the start. When the plug goes in, a jolt runs through it letter by letter, and
+     from then on it is live: the color turns electric toward the end of the line, and
+     every few seconds another pulse of current goes by. */
+  .live {
+    color: rgb(var(--color-signal));
   }
 
-  .charge-on {
-    background-position: 0 0;
-    transition-duration: 0.9s;
+  .live-letter {
+    display: inline-block;
+    transform-origin: 50% 85%;
+    transition: color 0.5s ease-out;
+  }
+
+  .live-on .live-letter {
+    --live: color-mix(in srgb, rgb(var(--color-signal)), rgb(var(--color-volt)) calc(var(--i) * 7%));
+    color: var(--live);
+    animation: jolt 0.62s linear calc(var(--i) * 26ms) backwards,
+      current 4.2s linear calc(1.9s + var(--i) * 48ms) infinite;
   }
 
   .rise-eyebrow {
@@ -306,6 +308,10 @@
       transform: none;
     }
 
+    .live-on .live-letter {
+      animation: none;
+    }
+
     .sc-draw {
       animation: none;
       stroke-dashoffset: 0;
@@ -366,6 +372,48 @@
     opacity: 1;
     transform: none;
     filter: blur(0);
+  }
+}
+
+/* Each letter is kicked up white-hot, overshoots on the way down, and settles live. */
+@keyframes jolt {
+  0% {
+    color: rgb(var(--color-signal));
+    transform: none;
+    animation-timing-function: cubic-bezier(0.1, 0.7, 0.3, 1);
+  }
+  24% {
+    color: rgb(var(--color-spark));
+    text-shadow: 0 0 0.28em rgb(var(--color-volt) / 0.55);
+    transform: translateY(-0.09em) scale(1.05, 1.07) rotate(-1.5deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.6, 1);
+  }
+  56% {
+    transform: translateY(0.025em) scale(1.03, 0.95) rotate(0.5deg);
+    animation-timing-function: ease-out;
+  }
+  78% {
+    transform: translateY(-0.02em) scale(0.995, 1.015);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    color: var(--live);
+    text-shadow: 0 0 0.28em rgb(var(--color-volt) / 0);
+    transform: none;
+  }
+}
+
+/* A pulse goes by in under half a second, and then the wire is quiet. */
+@keyframes current {
+  0%,
+  11%,
+  100% {
+    color: var(--live);
+    transform: none;
+  }
+  4% {
+    color: rgb(var(--color-spark));
+    transform: translateY(-0.03em);
   }
 }
 

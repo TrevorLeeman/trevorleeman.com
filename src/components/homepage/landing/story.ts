@@ -20,6 +20,12 @@ export type Chapter = {
   skills: string[];
 };
 
+/**
+ * Share of the way to the first chapter that the landing stays up. The crew plugs
+ * in by itself at the first touch of the scroll, and the rest is for the smile.
+ */
+export const WAKE = 0.46;
+
 export const chapters: Chapter[] = [
   {
     id: 'story-2016',

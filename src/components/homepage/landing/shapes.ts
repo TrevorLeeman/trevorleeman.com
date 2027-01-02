@@ -1336,12 +1336,6 @@ const parade: Solid = {
 };
 
 /**
- * Share of the way to the first chapter that the landing stays up. The crew plugs
- * in by itself at the first touch of the scroll, and the rest is for the smile.
- */
-export const WAKE = 0.46;
-
-/**
  * The landing, and the joke in its headline: agents included, like batteries.
  * It picks up where the LinkedIn banner leaves off. The crew has carried the
  * cable over from the mark, in a line with it over their heads, and the plug is
@@ -1353,7 +1347,7 @@ export const CREW = {
   gap: 0.26,
   steps: [0, 1, 0.5, 0.2],
   /** Seconds from the first scroll until the plug is in, the big one is awake, and the scene may move on. */
-  beats: { plugged: 0.35, awake: 0.8, done: 2 },
+  beats: { plugged: 0.35, awake: 0.8, done: 1.1 },
   /** Where the charge starts and where it ends up. */
   run: [-3.45, 0.66],
   /** Who stands where along the cable, by the last digit of their group. */
